@@ -22,7 +22,7 @@
           </div>
           <div class="logo-text">
             <h1>Better Naukri</h1>
-            <p>Smart filters & job insights</p>
+            <p>Hide companies, cities, and title words</p>
           </div>
         </div>
 
@@ -95,65 +95,67 @@
         </button>
       </nav>
 
-      <!-- Locations Sub Navigation (Target vs Excluded) -->
+      <!-- Cities: Hide is the default. Only show is optional. -->
       <div class="loc-subnav" id="loc-subnav" style="display: none;">
-        <button type="button" class="loc-sub-btn active" id="loc-sub-target" data-sub="target">
+        <button type="button" class="loc-sub-btn active" id="loc-sub-excluded" data-sub="excluded">
+          <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+          </svg>
+          <span>Hide</span>
+          <span class="sub-tab-badge" id="sub-count-excluded">0</span>
+        </button>
+        <button type="button" class="loc-sub-btn" id="loc-sub-target" data-sub="target">
           <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none">
             <circle cx="12" cy="12" r="10"/>
             <circle cx="12" cy="12" r="6"/>
             <circle cx="12" cy="12" r="2"/>
           </svg>
-          <span>Target / Keep</span>
+          <span>Only show</span>
           <span class="sub-tab-badge target" id="sub-count-target">0</span>
-        </button>
-        <button type="button" class="loc-sub-btn" id="loc-sub-excluded" data-sub="excluded">
-          <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
-          </svg>
-          <span>Excluded / Hide</span>
-          <span class="sub-tab-badge" id="sub-count-excluded">0</span>
         </button>
       </div>
 
       <!-- Quick suggestions for target locations -->
       <div class="quick-chips" id="target-quick-chips" style="display: none;">
-        <span class="quick-chips-label">Quick add:</span>
+        <span class="quick-chips-label">Try:</span>
         <button type="button" class="chip-btn" data-loc="Bangalore">+ Bangalore</button>
         <button type="button" class="chip-btn" data-loc="Remote">+ Remote</button>
         <button type="button" class="chip-btn" data-loc="Hybrid">+ Hybrid</button>
       </div>
 
-      <!-- Titles Sub Navigation (Target vs Excluded) -->
+      <!-- Titles: Hide is the default. Only show is optional. -->
       <div class="loc-subnav" id="title-subnav" style="display: none;">
-        <button type="button" class="loc-sub-btn active" id="title-sub-target" data-sub="target">
+        <button type="button" class="loc-sub-btn active" id="title-sub-excluded" data-sub="excluded">
+          <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+          </svg>
+          <span>Hide</span>
+          <span class="sub-tab-badge" id="sub-count-title-excluded">0</span>
+        </button>
+        <button type="button" class="loc-sub-btn" id="title-sub-target" data-sub="target">
           <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none">
             <circle cx="12" cy="12" r="10"/>
             <circle cx="12" cy="12" r="6"/>
             <circle cx="12" cy="12" r="2"/>
           </svg>
-          <span>Target / Keep</span>
+          <span>Only show</span>
           <span class="sub-tab-badge target" id="sub-count-title-target">0</span>
-        </button>
-        <button type="button" class="loc-sub-btn" id="title-sub-excluded" data-sub="excluded">
-          <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.5" fill="none">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
-          </svg>
-          <span>Excluded / Hide</span>
-          <span class="sub-tab-badge" id="sub-count-title-excluded">0</span>
         </button>
       </div>
 
-      <!-- Quick suggestions for target titles -->
+      <!-- Quick suggestions for target titles. Role phrases are omitted: one click would hide most jobs. -->
       <div class="quick-chips" id="target-title-quick-chips" style="display: none;">
-        <span class="quick-chips-label">Quick add:</span>
-        <button type="button" class="chip-btn chip-title-btn" data-title="Frontend">+ Frontend</button>
+        <span class="quick-chips-label">Try:</span>
+        <button type="button" class="chip-btn chip-title-btn" data-title="Java">+ Java</button>
         <button type="button" class="chip-btn chip-title-btn" data-title="React">+ React</button>
-        <button type="button" class="chip-btn chip-title-btn" data-title="Software Engineer">+ Software Engineer</button>
-        <button type="button" class="chip-btn chip-title-btn" data-title="Full Stack">+ Full Stack</button>
+        <button type="button" class="chip-btn chip-title-btn" data-title="Python">+ Python</button>
+        <button type="button" class="chip-btn chip-title-btn" data-title="Frontend">+ Frontend</button>
         <button type="button" class="chip-btn chip-title-btn" data-title="Backend">+ Backend</button>
       </div>
+
+      <div class="mode-hint-banner" id="filter-mode-hint" style="display: none;"></div>
 
       <!-- Input Panel -->
       <section class="control-panel">
@@ -162,7 +164,7 @@
             <input 
               type="text" 
               id="item-input" 
-              placeholder="Enter company name to block..." 
+              placeholder="Company name, as shown on the card" 
               autocomplete="off"
               required
             >
@@ -180,7 +182,7 @@
       <!-- Blocklist Section -->
       <section class="list-section">
         <div class="list-header">
-          <h2 id="section-heading">Blocked Companies</h2>
+          <h2 id="section-heading">Blocked companies</h2>
           <div class="search-box">
             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" class="search-icon">
               <circle cx="11" cy="11" r="8"/>
@@ -278,12 +280,12 @@
           <div class="settings-card-body">
             <div class="clear-field-group">
               <select id="clear-target-select" class="setting-select">
-                <option value="companies">Blocked Companies</option>
-                <option value="targetLocations">Target Locations</option>
-                <option value="blockedLocations">Excluded Locations</option>
-                <option value="targetTitles">Target Titles</option>
-                <option value="blockedTitles">Excluded Titles</option>
-                <option value="all">All Lists (Full Reset)</option>
+                <option value="companies">Blocked companies</option>
+                <option value="targetLocations">Cities to only show</option>
+                <option value="blockedLocations">Cities to hide</option>
+                <option value="targetTitles">Title words to only show</option>
+                <option value="blockedTitles">Title words to hide</option>
+                <option value="all">All lists</option>
               </select>
               <button type="button" class="btn-setting-action danger" id="btn-clear-target">
                 <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2" fill="none">
@@ -300,7 +302,7 @@
         <div class="settings-tip-card">
           <div class="tip-icon">💡</div>
           <div class="tip-text">
-            <strong>Tip:</strong> Set Target Locations & Titles to only keep matches, and exclude unwanted companies or keywords.
+            <strong>Tip:</strong> Hide removes a company, city, or title word. Only show limits what you see. A job with several cities stays when one of those cities is in Only show. A hidden title word is still removed.
           </div>
         </div>
       </section>
@@ -314,20 +316,20 @@
           <span class="stat-value" id="companies-count">0</span>
         </span>
         <span class="stat-divider">•</span>
-        <span class="stat-item" title="Locations: Target vs Excluded">
-          <span class="stat-label">Locs:</span>
-          <span class="stat-value target" id="target-locations-count">🎯 0</span>
-          <span class="stat-value" id="locations-count">🚫 0</span>
+        <span class="stat-item" title="Cities in Only show, then cities in Hide">
+          <span class="stat-label">Cities</span>
+          <span class="stat-value target" id="target-locations-count">only 0</span>
+          <span class="stat-value" id="locations-count">hide 0</span>
         </span>
         <span class="stat-divider">•</span>
-        <span class="stat-item" title="Titles: Target vs Excluded">
-          <span class="stat-label">Titles:</span>
-          <span class="stat-value target" id="target-titles-count">🎯 0</span>
-          <span class="stat-value" id="titles-count">🚫 0</span>
+        <span class="stat-item" title="Title words in Only show, then title words in Hide">
+          <span class="stat-label">Titles</span>
+          <span class="stat-value target" id="target-titles-count">only 0</span>
+          <span class="stat-value" id="titles-count">hide 0</span>
         </span>
       </div>
       <div class="footer-meta">
-        <span class="footer-version" title="Extension version">v<span id="app-version">1.3.1</span></span>
+        <span class="footer-version" title="Extension version">v<span id="app-version">1.3.2</span></span>
         <div class="footer-actions">
           <a class="footer-link footer-link-rate" id="link-rate" href="https://chromewebstore.google.com/detail/jjccoeididefmdaimbkaampngcpdhdai/reviews" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">

@@ -5,3 +5,5 @@ PUBLISH.md
 publish.md
 .commandcode/
 .serena/
+promo-video/node_modules/
+promo-video/out/

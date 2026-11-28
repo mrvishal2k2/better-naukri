@@ -265,6 +265,46 @@ body {
   transform: translateY(0);
 }
 
+/* Explains the list the user is looking at. Amber means this list hides jobs that do not match. */
+.mode-hint-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.mode-hint-banner strong {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.mode-hint-banner .hint-foot {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.mode-hint-banner.hint-strong {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #fde68a;
+}
+
+.mode-hint-banner.hint-strong strong {
+  color: #fbbf24;
+}
+
+.mode-hint-banner.hint-strong .hint-foot {
+  color: #fcd34d;
+}
+
 /* --- Tab Navigation --- */
 .tab-nav {
   display: flex;

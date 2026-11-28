@@ -3,7 +3,7 @@
 // Read the version from the manifest so the footer and exports never drift
 const APP_VERSION = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function')
   ? chrome.runtime.getManifest().version
-  : '1.3.1';
+  : '1.3.2';
 
 document.addEventListener('DOMContentLoaded', () => {
   // Elements
@@ -51,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const subCountTitleTarget = document.getElementById('sub-count-title-target');
   const subCountTitleExcluded = document.getElementById('sub-count-title-excluded');
   const targetTitleQuickChips = document.getElementById('target-title-quick-chips');
+  const filterModeHint = document.getElementById('filter-mode-hint');
 
   // Footer Counters
   const companiesCountEl = document.getElementById('companies-count');
@@ -67,8 +68,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // State
   let currentTab = 'companies'; // 'companies' | 'locations' | 'titles' | 'settings'
-  let locSubTab = 'target'; // 'target' | 'excluded'
-  let titleSubTab = 'target'; // 'target' | 'excluded'
+  let locSubTab = 'excluded'; // 'target' is Only show. 'excluded' is Hide. Hide is the default.
+  let titleSubTab = 'excluded';
   let filterEnabled = true;
   let blockedCompanies = [];
   let blockedLocations = [];
@@ -198,6 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (targetQuickChips) targetQuickChips.style.display = 'none';
       if (titleSubnav) titleSubnav.style.display = 'none';
       if (targetTitleQuickChips) targetTitleQuickChips.style.display = 'none';
+      if (filterModeHint) filterModeHint.style.display = 'none';
       if (controlPanel) controlPanel.style.display = 'none';
       if (listSection) listSection.style.display = 'none';
       if (settingsSection) settingsSection.style.display = 'flex';
@@ -215,10 +217,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (targetQuickChips) targetQuickChips.style.display = 'none';
       if (titleSubnav) titleSubnav.style.display = 'none';
       if (targetTitleQuickChips) targetTitleQuickChips.style.display = 'none';
-      itemInput.placeholder = 'Enter company name to block...';
+      itemInput.placeholder = 'Company name, as shown on the card';
       if (btnAddText) btnAddText.textContent = 'Block';
-      if (sectionHeading) sectionHeading.textContent = 'Blocked Companies';
+      if (sectionHeading) sectionHeading.textContent = 'Blocked companies';
       searchInput.placeholder = 'Search...';
+      updateModeHint();
     } else if (currentTab === 'locations') {
       if (tabLocations) tabLocations.classList.add('active');
       if (titleSubnav) titleSubnav.style.display = 'none';
@@ -253,19 +256,20 @@ document.addEventListener('DOMContentLoaded', () => {
       locSubTarget.classList.add('active');
       locSubExcluded.classList.remove('active');
       if (targetQuickChips) targetQuickChips.style.display = 'flex';
-      itemInput.placeholder = 'Enter target location (e.g. Bangalore, Remote)';
-      if (btnAddText) btnAddText.textContent = 'Allow';
-      if (sectionHeading) sectionHeading.textContent = 'Target Locations';
+      itemInput.placeholder = 'City, such as Bangalore or Remote';
+      if (btnAddText) btnAddText.textContent = 'Only show';
+      if (sectionHeading) sectionHeading.textContent = 'Only these cities';
       searchInput.placeholder = 'Search...';
     } else {
       locSubExcluded.classList.add('active');
       locSubTarget.classList.remove('active');
       if (targetQuickChips) targetQuickChips.style.display = 'none';
-      itemInput.placeholder = 'Enter location to exclude (e.g. Noida, Pune)';
-      if (btnAddText) btnAddText.textContent = 'Exclude';
-      if (sectionHeading) sectionHeading.textContent = 'Excluded Locations';
+      itemInput.placeholder = 'City to hide, such as Noida';
+      if (btnAddText) btnAddText.textContent = 'Hide';
+      if (sectionHeading) sectionHeading.textContent = 'Cities to hide';
       searchInput.placeholder = 'Search...';
     }
+    updateModeHint();
   }
 
   function switchTitleSubTab(sub) {
@@ -283,19 +287,98 @@ document.addEventListener('DOMContentLoaded', () => {
       titleSubTarget.classList.add('active');
       titleSubExcluded.classList.remove('active');
       if (targetTitleQuickChips) targetTitleQuickChips.style.display = 'flex';
-      itemInput.placeholder = 'Enter target title keyword (e.g. Frontend, React)';
-      if (btnAddText) btnAddText.textContent = 'Allow';
-      if (sectionHeading) sectionHeading.textContent = 'Target Titles';
+      itemInput.placeholder = 'Title word, such as Java';
+      if (btnAddText) btnAddText.textContent = 'Only show';
+      if (sectionHeading) sectionHeading.textContent = 'Only these title words';
       searchInput.placeholder = 'Search...';
     } else {
       titleSubExcluded.classList.add('active');
       titleSubTarget.classList.remove('active');
       if (targetTitleQuickChips) targetTitleQuickChips.style.display = 'none';
-      itemInput.placeholder = 'Enter title keyword to exclude (e.g. Intern, Tester)';
-      if (btnAddText) btnAddText.textContent = 'Exclude';
-      if (sectionHeading) sectionHeading.textContent = 'Excluded Titles';
+      itemInput.placeholder = 'Word to hide, such as Intern';
+      if (btnAddText) btnAddText.textContent = 'Hide';
+      if (sectionHeading) sectionHeading.textContent = 'Title words to hide';
       searchInput.placeholder = 'Search...';
     }
+    updateModeHint();
+  }
+
+  function setHint(kind, text, note) {
+    if (!filterModeHint) return;
+    filterModeHint.style.display = 'block';
+    filterModeHint.className = 'mode-hint-banner' + (kind ? ' ' + kind : '');
+    filterModeHint.replaceChildren();
+
+    const bodyEl = document.createElement('div');
+    bodyEl.textContent = text;
+    filterModeHint.appendChild(bodyEl);
+
+    if (note) {
+      const noteEl = document.createElement('div');
+      noteEl.className = 'hint-foot';
+      noteEl.textContent = note;
+      filterModeHint.appendChild(noteEl);
+    }
+  }
+
+  function updateModeHint() {
+    if (!filterModeHint) return;
+    if (currentTab === 'settings') {
+      filterModeHint.style.display = 'none';
+      return;
+    }
+
+    if (currentTab === 'companies') {
+      setHint('', 'Jobs from these companies are hidden.');
+      return;
+    }
+
+    const isLoc = currentTab === 'locations';
+    const subTab = isLoc ? locSubTab : titleSubTab;
+    const onlyCount = isLoc ? targetLocations.length : targetTitles.length;
+    const note = isLoc
+      ? 'Bangalore also matches Bengaluru. Remote also matches work from home.'
+      : 'Java does not hide JavaScript.';
+
+    if (subTab === 'target') {
+      if (onlyCount > 0) {
+        setHint(
+          'hint-strong',
+          isLoc
+            ? 'You will only see jobs in these cities. A job that lists several cities stays if one of them is here.'
+            : 'You will only see titles with these words. A word you hid is still removed.',
+          note
+        );
+      } else {
+        setHint(
+          '',
+          isLoc
+            ? 'Leave this empty to keep seeing every city except the ones you hid.'
+            : 'Leave this empty to keep seeing every title except the words you hid.',
+          note
+        );
+      }
+      return;
+    }
+
+    if (onlyCount > 0) {
+      setHint(
+        'hint-strong',
+        isLoc
+          ? 'Jobs in these cities are hidden. A job that also lists a city in Only show still shows.'
+          : 'Jobs with these words in the title are hidden. Only show is on, so the title must also match a word there.',
+        note
+      );
+      return;
+    }
+
+    setHint(
+      '',
+      isLoc
+        ? 'Jobs that mention these cities are hidden, even if they list another city too.'
+        : 'Jobs with these words in the title are hidden.',
+      note
+    );
   }
 
   // Handle form submission
@@ -431,15 +514,15 @@ document.addEventListener('DOMContentLoaded', () => {
       if (targetLocations.length > 0) {
         tabCountLocations.textContent = targetLocations.length;
         tabCountLocations.className = 'tab-badge target';
-        tabCountLocations.title = `${targetLocations.length} target locations`;
+        tabCountLocations.title = `${targetLocations.length} cities in Only show`;
       } else if (blockedLocations.length > 0) {
         tabCountLocations.textContent = blockedLocations.length;
         tabCountLocations.className = 'tab-badge';
-        tabCountLocations.title = `${blockedLocations.length} excluded locations`;
+        tabCountLocations.title = `${blockedLocations.length} cities to hide`;
       } else {
         tabCountLocations.textContent = '0';
         tabCountLocations.className = 'tab-badge';
-        tabCountLocations.title = 'No location filters';
+        tabCountLocations.title = 'No place filters';
       }
     }
 
@@ -447,11 +530,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (targetTitles.length > 0) {
         tabCountTitles.textContent = targetTitles.length;
         tabCountTitles.className = 'tab-badge target';
-        tabCountTitles.title = `${targetTitles.length} target titles`;
+        tabCountTitles.title = `${targetTitles.length} title words in Only show`;
       } else if (blockedTitles.length > 0) {
         tabCountTitles.textContent = blockedTitles.length;
         tabCountTitles.className = 'tab-badge';
-        tabCountTitles.title = `${blockedTitles.length} excluded titles`;
+        tabCountTitles.title = `${blockedTitles.length} title words to hide`;
       } else {
         tabCountTitles.textContent = '0';
         tabCountTitles.className = 'tab-badge';
@@ -460,10 +543,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (companiesCountEl) companiesCountEl.textContent = blockedCompanies.length;
-    if (targetLocationsCountEl) targetLocationsCountEl.textContent = `🎯 ${targetLocations.length}`;
-    if (locationsCountEl) locationsCountEl.textContent = `🚫 ${blockedLocations.length}`;
-    if (targetTitlesCountEl) targetTitlesCountEl.textContent = `🎯 ${targetTitles.length}`;
-    if (titlesCountEl) titlesCountEl.textContent = `🚫 ${blockedTitles.length}`;
+    if (targetLocationsCountEl) targetLocationsCountEl.textContent = `only ${targetLocations.length}`;
+    if (locationsCountEl) locationsCountEl.textContent = `hide ${blockedLocations.length}`;
+    if (targetTitlesCountEl) targetTitlesCountEl.textContent = `only ${targetTitles.length}`;
+    if (titlesCountEl) titlesCountEl.textContent = `hide ${blockedTitles.length}`;
+    updateModeHint();
   }
 
   // Get active list array reference
@@ -510,7 +594,13 @@ document.addEventListener('DOMContentLoaded', () => {
       itemInput.value = '';
       if (addedCount > 0) {
         saveCurrent();
-        showPopupToast(`Added ${addedCount} items`, 'success');
+        const onOnly = (currentTab === 'titles' && titleSubTab === 'target') || (currentTab === 'locations' && locSubTab === 'target');
+        const message = onOnly
+          ? `Only showing ${addedCount}. Other jobs are hidden.`
+          : currentTab === 'companies'
+            ? `Blocking ${addedCount}.`
+            : `Hid ${addedCount}.`;
+        showPopupToast(message, 'success');
       } else {
         showPopupToast('All items are already in your list', 'error');
       }
@@ -527,10 +617,10 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 1000);
 
       let label = 'item';
-      if (currentTab === 'companies') label = 'company';
-      else if (currentTab === 'titles') label = titleSubTab === 'target' ? 'target title' : 'excluded title';
-      else if (locSubTab === 'target') label = 'target location';
-      else label = 'excluded location';
+      if (currentTab === 'companies') label = 'blocked companies';
+      else if (currentTab === 'titles') label = titleSubTab === 'target' ? 'Only show' : 'Hide';
+      else if (locSubTab === 'target') label = 'Only show';
+      else label = 'Hide';
 
       showPopupToast(`"${singleName}" is already in your ${label} list`, 'error');
       return;
@@ -539,7 +629,14 @@ document.addEventListener('DOMContentLoaded', () => {
     targetList.push(singleName);
     itemInput.value = '';
     saveCurrent();
-    showPopupToast(`Added "${singleName}"`, 'success');
+    const onOnly = (currentTab === 'titles' && titleSubTab === 'target') || (currentTab === 'locations' && locSubTab === 'target');
+    if (onOnly) {
+      showPopupToast(`Only showing "${singleName}". Other jobs are hidden.`, 'success');
+    } else if (currentTab === 'companies') {
+      showPopupToast(`Blocking "${singleName}".`, 'success');
+    } else {
+      showPopupToast(`Hid "${singleName}".`, 'success');
+    }
   }
 
   // Delete an item from the current list by value (avoids index-shift race conditions)
@@ -573,27 +670,27 @@ document.addEventListener('DOMContentLoaded', () => {
       if (currentTab === 'companies') {
         showEmptyState(
           "No companies blocked yet.",
-          "Add a company name above or click the Block button on Naukri.com listings to hide them from your feed."
+          "Type a company name, or use Block on a Naukri card. Only that company's jobs are hidden."
         );
       } else if (currentTab === 'locations' && locSubTab === 'target') {
         showEmptyState(
-          "No target locations set.",
-          "Add locations like Bangalore or Remote to only show matching jobs. Multi-city listings (e.g. Hyderabad/Bangalore or Bengaluru/Remote) will automatically stay visible!"
+          "Nothing here yet.",
+          "Leave this empty unless you only want some cities. To remove a few, use Hide."
         );
       } else if (currentTab === 'locations' && locSubTab === 'excluded') {
         showEmptyState(
-          "No locations excluded yet.",
-          "Add cities or regions above (e.g. Noida, Gurgaon, Pune) or click Exclude Loc on Naukri cards to hide them."
+          "No cities hidden yet.",
+          "Add a city, or use Hide place on a Naukri card."
         );
       } else if (currentTab === 'titles' && titleSubTab === 'target') {
         showEmptyState(
-          "No target titles set.",
-          "Add keywords like Frontend, React, or SDE to only show matching jobs. Postings with other titles will automatically be hidden!"
+          "Nothing here yet.",
+          "Leave this empty unless you only want some titles. To remove words like Intern, use Hide."
         );
       } else {
         showEmptyState(
-          "No title keywords excluded yet.",
-          "Add words or phrases above (e.g. Tester, Intern, Data Science, Support) to hide jobs with matching titles."
+          "No title words hidden yet.",
+          "Add a word such as Intern, or use Hide word on a Naukri card."
         );
       }
       return;
@@ -638,7 +735,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isTargetBadge) {
         const badgeSpan = document.createElement('span');
         badgeSpan.style.cssText = 'margin-left:8px;font-size:9.5px;background:rgba(16,185,129,0.15);color:#6ee7b7;padding:1px 6px;border-radius:4px;font-weight:700;';
-        badgeSpan.textContent = 'TARGET';
+        badgeSpan.textContent = 'ONLY';
         contentDiv.appendChild(badgeSpan);
       }
 
@@ -799,38 +896,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (target === 'companies') {
         if (blockedCompanies.length === 0) {
-          showPopupToast('Blocked Companies list is already empty');
+          showPopupToast('Blocked companies list is already empty');
           return;
         }
         label = `all blocked companies (${blockedCompanies.length} items)`;
         payload = { blockedCompanies: [] };
       } else if (target === 'targetLocations') {
         if (targetLocations.length === 0) {
-          showPopupToast('Target Locations list is already empty');
+          showPopupToast('Cities to only show is already empty');
           return;
         }
-        label = `all target locations (${targetLocations.length} items)`;
+        label = `all cities in Only show (${targetLocations.length} items)`;
         payload = { targetLocations: [] };
       } else if (target === 'blockedLocations') {
         if (blockedLocations.length === 0) {
-          showPopupToast('Excluded Locations list is already empty');
+          showPopupToast('Cities to hide is already empty');
           return;
         }
-        label = `all excluded locations (${blockedLocations.length} items)`;
+        label = `all hidden cities (${blockedLocations.length} items)`;
         payload = { blockedLocations: [] };
       } else if (target === 'targetTitles') {
         if (targetTitles.length === 0) {
-          showPopupToast('Target Titles list is already empty');
+          showPopupToast('Title words to only show is already empty');
           return;
         }
-        label = `all target titles (${targetTitles.length} items)`;
+        label = `all title words in Only show (${targetTitles.length} items)`;
         payload = { targetTitles: [] };
       } else if (target === 'blockedTitles') {
         if (blockedTitles.length === 0) {
-          showPopupToast('Excluded Titles list is already empty');
+          showPopupToast('Title words to hide is already empty');
           return;
         }
-        label = `all excluded titles (${blockedTitles.length} items)`;
+        label = `all hidden title words (${blockedTitles.length} items)`;
         payload = { blockedTitles: [] };
       } else if (target === 'all') {
         const total = blockedCompanies.length + targetLocations.length + blockedLocations.length + targetTitles.length + blockedTitles.length;

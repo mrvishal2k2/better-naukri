@@ -34,15 +34,14 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 * Manage your blocklist anytime via the extension popup.
 * Instantly hides all postings from blocked companies across all search pages.
 
-### 2. 📍 Target Locations (Whitelist) & Exclusions
-* **Target / Keep (Whitelist):** Specify target locations (e.g., `Bangalore`, `Remote`, `Hybrid`). Only postings matching these locations will stay visible.
-* **Smart Multi-City Support:** Listings tagged with multiple cities (e.g. *Hyderabad / Bangalore*) automatically stay visible if your target city is included.
-* **Excluded Locations (Blacklist):** Or blacklist specific cities you don't want to relocate to (e.g., `Noida`, `Gurgaon`).
+### 2. 📍 Cities
+* **Hide:** With Only show empty, a job that mentions a hidden city is hidden, even if it lists another city. Bangalore also matches Bengaluru. Remote also matches work from home.
+* **Only show:** Optional. You only see jobs in these cities. A job listed as Bengaluru, Mysore, Hyderabad still shows when Bengaluru is here, even if Hyderabad is in Hide. Leave it empty to see every city except the ones you hid.
 
-### 3. 💼 Target Titles (Whitelist) & Exclusions
-* **Target Titles:** Set keywords like `Frontend`, `React`, or `Software Engineer` to only keep matching jobs. Everything else is hidden automatically.
-* **Excluded Title Keywords:** Block specific words (e.g. `Intern`, `QA`, `Tester`, `Support`) so roles like *QA Engineer* are filtered even if *Engineer* is targeted.
-* **In-Page Title Popover:** Click "Exclude Title" on any card to exclude keywords or click `+ Target` to whitelist keywords on the fly.
+### 3. 💼 Titles
+* **Hide:** Jobs with these words in the title are hidden. Java does not hide JavaScript. Intern still hides Java Intern.
+* **Only show:** Optional. Add a word and you will only see titles that include it. A word in Hide is still removed. Leave it empty to see every title except the words you hid.
+* On a Naukri card, **Hide word** removes a word. **Only show** limits the list to titles with that word.
 
 ### 4. 📊 Floating Dashboard Widget
 * A compact floating dashboard in the bottom-right of Naukri search pages shows how many jobs have been filtered on the current page.
@@ -51,11 +50,11 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 * Includes a **Show Blocked** toggle (to inspect hidden jobs with visual reason badges) and a **Pause** filter toggle.
 
 <p align="center">
-  <img src="assets/show-blocked.png" alt="Expanded floating dashboard showing filtered jobs and controls" width="100%">
+  <img src="assets/show-blocked.png" alt="Naukri search with Hide place choices, card buttons, and the filter widget" width="100%">
 </p>
 
 <p align="center">
-  <img src="assets/popup-active.png" alt="Active Better Naukri popup with company, location, and title filters" width="100%">
+  <img src="assets/popup-active.png" alt="Better Naukri settings on Locations, Only show, with Bengaluru and Remote" width="540">
 </p>
 
 ### 5. 👥 Exact Applicant Counter, Real Views & Job Insights
@@ -71,10 +70,10 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 ### 6. 📅 Filter Stale Postings by Job Age
 * **Auto-Hide Stale Jobs:** Automatically hide postings older than a specific number of days (default: 30 days, fully configurable).
 * **Precise Timestamp Checks:** Uses exact server-side post timestamps intercepted from Naukri's search API responses, with DOM fallback.
-* **Configurable in Settings:** Toggle on/off and adjust the day threshold in seconds from the Settings tab.
+* **Configurable in Settings:** Toggle on/off and adjust the day threshold from the Settings tab.
 
 ### 7. 💾 Backup, Restore & Settings Hub
-* **JSON Export & Import:** Export all your custom filters (blocked companies, target/excluded locations, target/excluded titles, age threshold) into a clean JSON backup file.
+* **JSON Export & Import:** Export your filters (blocked companies, cities, title words, and the age limit) into a JSON backup file.
 * **Smart Deduplicating Import:** Importing a JSON backup merges seamlessly with existing rules without duplicate entries.
 * **Clear Lists Manager:** Easily reset individual lists or perform a complete reset from the Settings tab.
 

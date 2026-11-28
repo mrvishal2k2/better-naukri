@@ -320,86 +320,103 @@ function isBlocked(companyName) {
   });
 }
 
-// Check if a location matches any blocked locations
-function isLocationBlocked(locationStr) {
-  if (!locationStr || blockedLocations.length === 0) return false;
-  const lowerLoc = locationStr.toLowerCase().trim();
-
-  return blockedLocations.some(blocked => {
-    if (!blocked) return false;
-    const cleanBlocked = blocked.toLowerCase().trim();
-
-    if (matchesTerm(lowerLoc, cleanBlocked)) return true;
-
-    const aliases = LOCATION_ALIASES[cleanBlocked];
-    if (aliases && aliases.some(alias => matchesTerm(lowerLoc, alias))) {
-      return true;
-    }
-
-    return false;
+// React matches ReactJS and React.js. Front End matches Frontend.
+// Java still does not match JavaScript. The extra letters must be js or jsx.
+function matchesTitleTerm(haystack, term) {
+  if (matchesTerm(haystack, term)) return true;
+  const compact = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9+#]+/g, '');
+  const wanted = compact(term);
+  if (!wanted) return false;
+  const words = String(haystack || '').toLowerCase().match(/[a-z0-9+#]+/g) || [];
+  const pieces = [];
+  for (let i = 0; i < words.length; i++) {
+    pieces.push(words[i]);
+    if (i + 1 < words.length) pieces.push(words[i] + words[i + 1]);
+  }
+  return pieces.some(piece => {
+    if (piece === wanted) return true;
+    const rest = piece.startsWith(wanted) ? piece.slice(wanted.length) : '';
+    return rest === 'js' || rest === 'jsx';
   });
 }
 
-// Check if a location satisfies Target Locations requirement (Allowlist / Whitelist)
-function isLocationAllowedByTarget(locationStr, cardElement) {
-  if (!targetLocations || targetLocations.length === 0) return true;
+function termMatchesText(text, term, aliases, looseTitle) {
+  if (!text || !term) return false;
+  if (looseTitle ? matchesTitleTerm(text, term) : matchesTerm(text, term)) return true;
+  if (!aliases) return false;
+  const list = aliases[String(term).toLowerCase().trim()];
+  return !!(list && list.some(alias => matchesTerm(text, alias)));
+}
 
-  let loc = (locationStr || '').toLowerCase().trim();
-  if (cardElement) {
-    // Also include work-mode tags on card (e.g. "Remote", "Hybrid", "WFH")
-    const modeEls = cardElement.querySelectorAll('[class*="work-mode"], [class*="workMode"], [class*="wfh"], [class*="mode"], .ni-job-tuple-icon-srp-wfh');
-    modeEls.forEach(el => {
-      if (el.textContent) {
-        loc += ' ' + el.textContent.toLowerCase().trim();
-      }
+function workModeParts(cardElement) {
+  if (!cardElement || typeof cardElement.querySelectorAll !== 'function') return [];
+  const modes = [];
+  const modeEls = cardElement.querySelectorAll('[class*="work-mode"], [class*="workMode"], [class*="wfh"], [class*="mode"], .ni-job-tuple-icon-srp-wfh');
+  modeEls.forEach(el => {
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) modes.push(text);
+  });
+  return modes;
+}
+
+function splitPlaceParts(text) {
+  const raw = (text || '').trim();
+  if (!raw) return [];
+  const parts = raw.split(/\s*[/|,]\s*/).map(part => part.trim()).filter(Boolean);
+  return parts.length ? parts : [raw];
+}
+
+// Titles: Only show limits the list, then Hide still removes a match.
+// Cities with Only show set: a posting that lists several cities stays when one of them is in Only show.
+// Cities with Only show empty: any hidden city removes the job.
+function fieldShouldHide(rawText, onlyShowTerms, hideTerms, options) {
+  const opts = options || {};
+  const aliases = opts.aliases || null;
+  const chunks = [(rawText || '').trim()];
+  (opts.extraParts || []).forEach(extra => {
+    const clean = (extra || '').trim();
+    if (clean) chunks.push(clean);
+  });
+  const haystack = chunks.filter(Boolean).join(' ');
+
+  const onlyShow = (onlyShowTerms || []).filter(Boolean);
+  const hideList = (hideTerms || []).filter(Boolean);
+  const matchedHide = (text) => hideList.find(term => termMatchesText(text, term, aliases, opts.looseTitle));
+  const matchesOnly = (text) => onlyShow.some(term => termMatchesText(text, term, aliases, opts.looseTitle));
+
+  if (!haystack) {
+    if (onlyShow.length > 0) {
+      return { hide: true, reason: opts.missReason || 'Not in Only show' };
+    }
+    return { hide: false, reason: '' };
+  }
+
+  if (opts.splitPlaces && onlyShow.length > 0) {
+    const parts = splitPlaceParts(rawText);
+    (opts.extraParts || []).forEach(extra => {
+      const clean = (extra || '').trim();
+      if (clean) parts.push(clean);
     });
+    const wanted = parts.filter(part => matchesOnly(part));
+    if (wanted.length === 0) {
+      return { hide: true, reason: opts.missReason || 'Not in Only show' };
+    }
+    if (wanted.some(part => !matchedHide(part))) {
+      return { hide: false, reason: '' };
+    }
+    const matched = matchedHide(wanted.join(' '));
+    return { hide: true, reason: opts.hideReason ? opts.hideReason(matched || '') : `Hidden: ${matched || ''}` };
   }
 
-  if (!loc) return false;
-
-  return targetLocations.some(target => {
-    if (!target) return false;
-    const cleanTarget = target.toLowerCase().trim();
-
-    if (matchesTerm(loc, cleanTarget)) return true;
-
-    const aliases = LOCATION_ALIASES[cleanTarget];
-    if (aliases && aliases.some(alias => matchesTerm(loc, alias))) {
-      return true;
-    }
-
-    return false;
-  });
-}
-
-// Check if a job title satisfies Target Titles requirement (Allowlist / Whitelist)
-function isTitleAllowedByTarget(jobTitle, cardElement) {
-  if (!targetTitles || targetTitles.length === 0) return true;
-  if (!jobTitle) return false;
-
-  const lowerTitle = jobTitle.toLowerCase().trim();
-
-  return targetTitles.some(target => {
-    if (!target) return false;
-    const cleanTarget = target.toLowerCase().trim();
-    return matchesTerm(lowerTitle, cleanTarget);
-  });
-}
-
-// Check if a job title matches any blocked title keywords
-function isTitleBlocked(jobTitle) {
-  if (!jobTitle || blockedTitles.length === 0) return null;
-  const lowerTitle = jobTitle.toLowerCase().trim();
-
-  for (const blocked of blockedTitles) {
-    if (!blocked) continue;
-    const cleanBlocked = blocked.toLowerCase().trim();
-    if (matchesTerm(lowerTitle, cleanBlocked)) {
-      return cleanBlocked;
-    }
+  if (onlyShow.length > 0 && !matchesOnly(haystack)) {
+    return { hide: true, reason: opts.missReason || 'Not in Only show' };
   }
 
-  return null;
+  const matched = matchedHide(haystack);
+  if (matched) {
+    return { hide: true, reason: opts.hideReason ? opts.hideReason(matched) : `Hidden: ${matched}` };
+  }
+  return { hide: false, reason: '' };
 }
 
 // Inject the Block button next to the company name in the card
@@ -469,7 +486,7 @@ function injectLocationBlockButton(card, locationStr) {
 
   const btn = document.createElement('button');
   btn.className = 'naukri-block-btn naukri-block-loc-btn';
-  btn.title = `Exclude location: ${locationStr}`;
+  btn.title = `Hide jobs that mention this city`;
   btn.type = 'button';
   btn.innerHTML = `
     <svg viewBox="0 0 24 24" width="10" height="10" stroke="currentColor" stroke-width="2.5" fill="none" class="naukri-block-icon">
@@ -477,7 +494,7 @@ function injectLocationBlockButton(card, locationStr) {
       <circle cx="12" cy="10" r="3"/>
       <line x1="4" y1="4" x2="20" y2="20"/>
     </svg>
-    <span>Exclude Loc</span>
+    <span>Hide place</span>
   `;
 
   btn.addEventListener('click', (e) => {
@@ -493,7 +510,7 @@ function injectLocationBlockButton(card, locationStr) {
 function handleLocationBlockClick(locationText, btn) {
   closeActivePopover();
 
-  const rawParts = locationText.split(/[,/|]/).map(p => p.trim()).filter(p => p.length > 1);
+  const rawParts = locationText.split(/[,/|]/).map(part => part.trim().replace(/^(hybrid|remote|work from home|wfh)\s*[-–—:]\s*/i, '').trim()).filter(part => part.length > 1);
   const cities = [...new Set(rawParts)];
 
   if (cities.length <= 1) {
@@ -506,7 +523,7 @@ function handleLocationBlockClick(locationText, btn) {
 
   const title = document.createElement('div');
   title.className = 'naukri-loc-popover-title';
-  title.textContent = 'Exclude which location?';
+  title.textContent = 'Hide which place?';
   popover.appendChild(title);
 
   const chipsContainer = document.createElement('div');
@@ -528,7 +545,7 @@ function handleLocationBlockClick(locationText, btn) {
   const allChip = document.createElement('button');
   allChip.type = 'button';
   allChip.className = 'naukri-loc-chip all';
-  allChip.textContent = 'Exclude All';
+  allChip.textContent = 'Hide all';
   allChip.addEventListener('click', (e) => {
     e.stopPropagation();
     closeActivePopover();
@@ -537,7 +554,7 @@ function handleLocationBlockClick(locationText, btn) {
       const additions = cities.filter(city => !list.some(loc => loc.toLowerCase() === city.toLowerCase()));
       chrome.storage.local.set({ blockedLocations: [...list, ...additions] });
     });
-    showToast(`Excluded all ${cities.length} locations`);
+    showToast(`Hid all ${cities.length} cities`);
     scanPage();
   });
   chipsContainer.appendChild(allChip);
@@ -589,14 +606,14 @@ function injectTitleBlockButton(card, titleStr) {
 
   const btn = document.createElement('button');
   btn.className = 'naukri-block-btn naukri-block-title-btn';
-  btn.title = `Exclude keyword from title: ${titleStr}`;
+  btn.title = `Hide jobs whose title has this word. Java does not hide JavaScript.`;
   btn.type = 'button';
   btn.innerHTML = `
     <svg viewBox="0 0 24 24" width="10" height="10" stroke="currentColor" stroke-width="2.5" fill="none" class="naukri-block-icon">
       <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
       <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
     </svg>
-    <span>Exclude Title</span>
+    <span>Hide word</span>
   `;
 
   btn.addEventListener('click', (e) => {
@@ -636,7 +653,7 @@ function handleTitleBlockClick(titleText, btn) {
 
   const titleEl = document.createElement('div');
   titleEl.className = 'naukri-loc-popover-title';
-  titleEl.textContent = 'Exclude which title keyword?';
+  titleEl.textContent = 'Hide which word?';
   popover.appendChild(titleEl);
 
   const chipsContainer = document.createElement('div');
@@ -661,7 +678,7 @@ function handleTitleBlockClick(titleText, btn) {
   const targetDivider = document.createElement('div');
   targetDivider.className = 'naukri-loc-popover-title';
   targetDivider.style.marginTop = '6px';
-  targetDivider.textContent = 'Or keep / target:';
+  targetDivider.textContent = 'Or only show this word:';
   popover.appendChild(targetDivider);
 
   const targetChipsContainer = document.createElement('div');
@@ -674,7 +691,7 @@ function handleTitleBlockClick(titleText, btn) {
     chip.style.borderColor = 'rgba(16, 185, 129, 0.3)';
     chip.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
     chip.style.color = '#6ee7b7';
-    chip.textContent = `+ Target "${kw}"`;
+    chip.textContent = `Only show "${kw}"`;
     chip.addEventListener('click', (e) => {
       e.stopPropagation();
       closeActivePopover();
@@ -1053,42 +1070,23 @@ function processCard(card) {
 
   const companyBlocked = isBlocked(company);
 
-  let locationBlocked = false;
-  let locationReason = "";
+  const locationDecision = fieldShouldHide(location, targetLocations, blockedLocations, {
+    aliases: LOCATION_ALIASES,
+    extraParts: workModeParts(card),
+    splitPlaces: true,
+    missReason: '📍 Not in Only show',
+    hideReason: (term) => `📍 Hidden city: ${term}`
+  });
+  const locationBlocked = locationDecision.hide;
+  const locationReason = locationDecision.reason;
 
-  if (targetLocations.length > 0) {
-    const isTarget = isLocationAllowedByTarget(location, card);
-    if (!isTarget) {
-      locationBlocked = true;
-      locationReason = `📍 Not in target [${targetLocations.join(', ')}]`;
-    }
-  } else if (isLocationBlocked(location)) {
-    locationBlocked = true;
-    locationReason = `📍 Excluded: ${location}`;
-  }
-
-  let titleBlocked = false;
-  let titleReason = "";
-
-  if (targetTitles.length > 0) {
-    const isTargetTitle = isTitleAllowedByTarget(title, card);
-    if (!isTargetTitle) {
-      titleBlocked = true;
-      titleReason = `💼 Not in target titles [${targetTitles.join(', ')}]`;
-    } else {
-      const matchedBlocked = isTitleBlocked(title);
-      if (matchedBlocked) {
-        titleBlocked = true;
-        titleReason = `💼 Excluded title: ${matchedBlocked}`;
-      }
-    }
-  } else {
-    const matchedBlocked = isTitleBlocked(title);
-    if (matchedBlocked) {
-      titleBlocked = true;
-      titleReason = `💼 Excluded title: ${matchedBlocked}`;
-    }
-  }
+  const titleDecision = fieldShouldHide(title, targetTitles, blockedTitles, {
+    looseTitle: true,
+    missReason: '💼 Not in Only show',
+    hideReason: (term) => `💼 Hidden word: ${term}`
+  });
+  const titleBlocked = titleDecision.hide;
+  const titleReason = titleDecision.reason;
 
   let ageBlocked = false;
   let ageReason = "";
@@ -1136,7 +1134,7 @@ function processCard(card) {
     if (titleBlocked) reasons.push(titleReason);
     if (ageBlocked) reasons.push(ageReason);
 
-    card.setAttribute('data-blocked-badge', `🚫 Excluded: ${reasons.join(' • ')}`);
+    card.setAttribute('data-blocked-badge', `🚫 ${reasons.join(' • ')}`);
     card.dataset.blockedCompanyFlag = companyBlocked ? "true" : "false";
     card.dataset.blockedLocationFlag = locationBlocked ? "true" : "false";
     card.dataset.blockedTitleFlag = titleBlocked ? "true" : "false";
@@ -1266,7 +1264,7 @@ function createOrUpdateWidget() {
     listEl.innerHTML = `
       <div class="naukri-widget-paused-info">
         <p><strong>Filtering is paused.</strong> All jobs are visible.</p>
-        <p style="margin-top: 6px; font-size: 11px; opacity: 0.85;">${totalSavedRules} exclusion rule${totalSavedRules === 1 ? '' : 's'} saved in your list.</p>
+        <p style="margin-top: 6px; font-size: 11px; opacity: 0.85;">${totalSavedRules} saved rule${totalSavedRules === 1 ? '' : 's'}. Nothing is hidden while this is paused.</p>
       </div>
     `;
 
@@ -1451,14 +1449,14 @@ function addLocationToBlocklist(locationName, triggerScan = true) {
       chrome.storage.local.set({ blockedLocations: list }, () => {
         blockedLocations = list.map(l => l.toLowerCase().trim());
         if (triggerScan) {
-          showToast(`Excluded location: ${cleanName}`, 'Undo', () => {
+          showToast(`Hid ${cleanName}`, 'Undo', () => {
             removeLocationFromBlocklist(cleanName);
           });
           scanPage();
         }
       });
     } else if (triggerScan) {
-      showToast(`"${cleanName}" is already excluded`);
+      showToast(`${cleanName} is already hidden`);
     }
   });
 }
@@ -1469,7 +1467,7 @@ function removeLocationFromBlocklist(locationName) {
     const list = (result.blockedLocations || []).filter(l => l.toLowerCase() !== cleanName.toLowerCase());
     chrome.storage.local.set({ blockedLocations: list }, () => {
       blockedLocations = list.map(l => l.toLowerCase().trim());
-      showToast(`Restored location: ${cleanName}`);
+      showToast(`Showing ${cleanName} again`);
 
       const cards = document.querySelectorAll('[data-naukri-filtered]');
       cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
@@ -1492,14 +1490,14 @@ function addTitleToBlocklist(keyword, triggerScan = true) {
       chrome.storage.local.set({ blockedTitles: list }, () => {
         blockedTitles = list.map(k => k.toLowerCase().trim());
         if (triggerScan) {
-          showToast(`Excluded title keyword: ${cleanKeyword}`, 'Undo', () => {
+          showToast(`Hid the word ${cleanKeyword}`, 'Undo', () => {
             removeTitleFromBlocklist(cleanKeyword);
           });
           scanPage();
         }
       });
     } else if (triggerScan) {
-      showToast(`"${cleanKeyword}" is already excluded`);
+      showToast(`${cleanKeyword} is already hidden`);
     }
   });
 }
@@ -1510,7 +1508,7 @@ function removeTitleFromBlocklist(keyword) {
     const list = (result.blockedTitles || []).filter(k => k.toLowerCase() !== cleanKeyword.toLowerCase());
     chrome.storage.local.set({ blockedTitles: list }, () => {
       blockedTitles = list.map(k => k.toLowerCase().trim());
-      showToast(`Restored title keyword: ${cleanKeyword}`);
+      showToast(`Showing titles with ${cleanKeyword} again`);
 
       const cards = document.querySelectorAll('[data-naukri-filtered]');
       cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
@@ -1533,14 +1531,14 @@ function addTitleToTarget(keyword, triggerScan = true) {
       chrome.storage.local.set({ targetTitles: list }, () => {
         targetTitles = list.map(k => k.toLowerCase().trim());
         if (triggerScan) {
-          showToast(`Added target title: ${cleanKeyword}`, 'Undo', () => {
+          showToast(`Only showing titles with ${cleanKeyword}. Other titles are hidden.`, 'Undo', () => {
             removeTitleFromTarget(cleanKeyword);
           });
           scanPage();
         }
       });
     } else if (triggerScan) {
-      showToast(`"${cleanKeyword}" is already a target title`);
+      showToast(`${cleanKeyword} is already in Only show`);
     }
   });
 }
@@ -1551,7 +1549,7 @@ function removeTitleFromTarget(keyword) {
     const list = (result.targetTitles || []).filter(k => k.toLowerCase() !== cleanKeyword.toLowerCase());
     chrome.storage.local.set({ targetTitles: list }, () => {
       targetTitles = list.map(k => k.toLowerCase().trim());
-      showToast(`Removed target title: ${cleanKeyword}`);
+      showToast(`Removed ${cleanKeyword} from Only show`);
 
       const cards = document.querySelectorAll('[data-naukri-filtered]');
       cards.forEach(card => card.removeAttribute('data-naukri-filtered'));

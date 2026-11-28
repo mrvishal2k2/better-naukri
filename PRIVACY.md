@@ -22,7 +22,7 @@ Better Naukri requests the absolute minimum permissions required to perform its 
 
 | Permission | Purpose |
 | :--- | :--- |
-| **`storage`** | Used exclusively to save your custom blocklists, whitelist keywords, and filter preferences locally on your device. |
+| **`storage`** | Used only to save your blocklists, Only show and Hide lists, and other filter settings on your device. |
 | **`*://*.naukri.com/*`** | Required to inject the content scripts that detect and hide blocked job cards, display exact applicant metrics, and render the on-page floating filter widget on Naukri.com search results. The extension cannot access any other website. |
 
 ---
