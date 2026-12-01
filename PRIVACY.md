@@ -1,6 +1,6 @@
 # Privacy Policy for Better Naukri
 
-**Last updated:** October 6, 2026
+**Last updated:** December 1, 2026
 
 **Better Naukri** ("we", "our", or "the extension") is an open-source browser extension designed to help job seekers filter unwanted listings, remove spam, and display real applicant metrics on Naukri.com.
 

@@ -5,9 +5,9 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-blue.svg)](https://developer.chrome.com/docs/extensions/mv3/intro/)
 
-[🚀 Install from Chrome Web Store](https://chromewebstore.google.com/detail/better-naukri-job-spam-fi/jjccoeididefmdaimbkaampngcpdhdai)
+[🚀 Install from Chrome Web Store](https://chromewebstore.google.com/detail/better-naukri-job-spam-fi/jjccoeididefmdaimbkaampngcpdhdai) · [🧪 Try Interactive Demo](https://mrvishal2k2.me/projects/better-naukri)
 
-Better Naukri — a free, open-source Chrome extension that filters Naukri spam and exposes detailed job insights.
+Better Naukri — a free, open-source Chrome extension that filters Naukri spam and exposes detailed job insights. You can test the interactive extension simulator directly on the [product page](https://mrvishal2k2.me/projects/better-naukri) before installing.
 
 <p align="center">
   <img src="assets/demo.gif" alt="Better Naukri in action on Naukri job listings" width="100%">
@@ -49,13 +49,16 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 * **Granular Eye Toggles `[👁️]`:** Click the eye icon next to any filtered group (company, location, title, or stale age) to temporarily unhide/re-hide those cards for your session without deleting stored rules.
 * Includes a **Show Blocked** toggle (to inspect hidden jobs with visual reason badges) and a **Pause** filter toggle.
 
-<p align="center">
-  <img src="assets/show-blocked.png" alt="Naukri search with Hide place choices, card buttons, and the filter widget" width="100%">
-</p>
-
-<p align="center">
-  <img src="assets/popup-active.png" alt="Better Naukri settings on Locations, Only show, with Bengaluru and Remote" width="540">
-</p>
+<table>
+  <tr>
+    <td width="70%" align="center" valign="middle">
+      <img src="assets/show-blocked.png" alt="Naukri search with Hide place choices, card buttons, and the filter widget" width="100%">
+    </td>
+    <td width="30%" align="center" valign="middle">
+      <img src="assets/popup-active.png" alt="Better Naukri settings on Locations, Only show, with Bengaluru and Remote" width="100%">
+    </td>
+  </tr>
+</table>
 
 ### 5. 👥 Exact Applicant Counter, Real Views & Job Insights
 * **Unmasks Exact Applicants & Views:** Reveals the real applicant count (e.g. `11,932 applicants`) and unmasked view count instead of Naukri's capped `100+` or `500+` labels.
@@ -80,6 +83,7 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 ### 8. 🔒 100% Private & Local
 * Zero analytics, zero trackers, zero external servers.
 * All data is stored locally in your browser via `chrome.storage.local`.
+* Read the [Privacy Policy](https://mrvishal2k2.me/projects/better-naukri/privacy-policy) ([`PRIVACY.md`](PRIVACY.md)) and [Terms of Use](https://mrvishal2k2.me/projects/better-naukri/terms).
 
 ---
 
