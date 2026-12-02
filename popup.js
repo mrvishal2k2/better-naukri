@@ -3,7 +3,7 @@
 // Read the version from the manifest so the footer and exports never drift
 const APP_VERSION = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function')
   ? chrome.runtime.getManifest().version
-  : '1.3.2';
+  : '1.3.3';
 
 document.addEventListener('DOMContentLoaded', () => {
   // Elements
