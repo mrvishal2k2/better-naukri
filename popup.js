@@ -5,6 +5,17 @@ const APP_VERSION = (typeof chrome !== 'undefined' && chrome.runtime && typeof c
   ? chrome.runtime.getManifest().version
   : '1.3.3';
 
+// Synchronously apply cached theme before DOMContentLoaded to avoid dark-to-light flash
+try {
+  const cachedTheme = localStorage.getItem('bn_theme');
+  if (cachedTheme) {
+    const parsedTheme = (cachedTheme === 'light' || cachedTheme === 'dark') ? cachedTheme : JSON.parse(cachedTheme);
+    if (parsedTheme === 'light' || parsedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', parsedTheme);
+    }
+  }
+} catch (e) {}
+
 document.addEventListener('DOMContentLoaded', () => {
   // Elements
   const appVersionEl = document.getElementById('app-version');
@@ -210,7 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // List tabs (companies, locations, titles)
     if (controlPanel) controlPanel.style.display = 'block';
-    if (listSection) listSection.style.display = 'block';
+    if (listSection) listSection.style.display = 'flex';
     if (settingsSection) settingsSection.style.display = 'none';
 
     if (currentTab === 'companies') {
@@ -307,7 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setHint(kind, text, note) {
     if (!filterModeHint) return;
-    filterModeHint.style.display = 'block';
+    filterModeHint.style.display = 'flex';
     filterModeHint.className = 'mode-hint-banner' + (kind ? ' ' + kind : '');
     filterModeHint.replaceChildren();
 
@@ -397,18 +408,34 @@ document.addEventListener('DOMContentLoaded', () => {
     renderList(searchInput.value.trim());
   });
 
-  function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
+  let themeTransitionTimer = null;
+  function applyTheme(theme, animate = false) {
+    const normalized = theme === 'light' ? 'light' : 'dark';
+    currentTheme = normalized;
+    if (animate) {
+      document.documentElement.classList.add('theme-transition');
+      if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
+      themeTransitionTimer = setTimeout(() => {
+        document.documentElement.classList.remove('theme-transition');
+      }, 240);
+    }
+    document.documentElement.setAttribute('data-theme', normalized);
+    try {
+      localStorage.setItem('bn_theme', JSON.stringify(normalized));
+    } catch (e) {}
     if (themeToggleBtn) {
-      themeToggleBtn.title = theme === 'light' ? 'Switch to Night Mode' : 'Switch to Day Mode';
+      const label = normalized === 'light' ? 'Switch to Night Mode' : 'Switch to Day Mode';
+      themeToggleBtn.title = label;
+      themeToggleBtn.setAttribute('aria-label', label);
+      themeToggleBtn.setAttribute('aria-pressed', normalized === 'light' ? 'true' : 'false');
     }
   }
 
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', () => {
-      currentTheme = currentTheme === 'light' ? 'dark' : 'light';
-      applyTheme(currentTheme);
-      storage.set({ theme: currentTheme });
+      const nextTheme = currentTheme === 'light' ? 'dark' : 'light';
+      applyTheme(nextTheme, true);
+      storage.set({ theme: nextTheme });
     });
   }
 
@@ -460,6 +487,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName === 'local') {
+        if (changes.theme !== undefined) {
+          applyTheme(changes.theme.newValue, true);
+        }
         if (changes.filterEnabled !== undefined) {
           filterEnabled = changes.filterEnabled.newValue !== false;
           updateToggleUI();
@@ -754,7 +784,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (isTargetBadge) {
         const badgeSpan = document.createElement('span');
-        badgeSpan.style.cssText = 'margin-left:8px;font-size:9.5px;background:rgba(16,185,129,0.15);color:#6ee7b7;padding:1px 6px;border-radius:4px;font-weight:700;';
+        badgeSpan.className = 'item-only-badge';
         badgeSpan.textContent = 'ONLY';
         contentDiv.appendChild(badgeSpan);
       }
