@@ -65,8 +65,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const toggleStatus = document.getElementById('toggle-status');
   const disabledBanner = document.getElementById('disabled-banner');
   const btnResumeBanner = document.getElementById('btn-resume-banner');
+  const themeToggleBtn = document.getElementById('theme-toggle-btn');
 
   // State
+  let currentTheme = 'dark';
   let currentTab = 'companies'; // 'companies' | 'locations' | 'titles' | 'settings'
   let locSubTab = 'excluded'; // 'target' is Only show. 'excluded' is Hide. Hide is the default.
   let titleSubTab = 'excluded';
@@ -395,6 +397,21 @@ document.addEventListener('DOMContentLoaded', () => {
     renderList(searchInput.value.trim());
   });
 
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (themeToggleBtn) {
+      themeToggleBtn.title = theme === 'light' ? 'Switch to Night Mode' : 'Switch to Day Mode';
+    }
+  }
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', () => {
+      currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+      applyTheme(currentTheme);
+      storage.set({ theme: currentTheme });
+    });
+  }
+
   // Load from storage
   function loadAll() {
     storage.get({
@@ -405,7 +422,8 @@ document.addEventListener('DOMContentLoaded', () => {
       targetTitles: [],
       filterEnabled: true,
       maxAgeFilterEnabled: false,
-      maxJobAgeDays: 30
+      maxJobAgeDays: 30,
+      theme: 'dark'
     }, (result) => {
       blockedCompanies = result.blockedCompanies || [];
       blockedLocations = result.blockedLocations || [];
@@ -415,6 +433,8 @@ document.addEventListener('DOMContentLoaded', () => {
       filterEnabled = result.filterEnabled !== false;
       maxAgeFilterEnabled = !!result.maxAgeFilterEnabled;
       maxJobAgeDays = Number(result.maxJobAgeDays) || 30;
+      currentTheme = result.theme === 'light' ? 'light' : 'dark';
+      applyTheme(currentTheme);
 
       updateToggleUI();
       updateBadges();

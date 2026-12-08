@@ -15,6 +15,29 @@
   --danger-glow: rgba(239, 68, 68, 0.25);
   
   --input-focus: #312e81;
+  --surface-hover: rgba(255, 255, 255, 0.05);
+  --surface-subtle: rgba(255, 255, 255, 0.03);
+}
+
+/* Day Mode (Light Theme) */
+[data-theme="light"] {
+  --bg-color: #f8fafc;
+  --panel-bg: #ffffff;
+  --border-color: rgba(15, 23, 42, 0.1);
+  --text-main: #0f172a;
+  --text-muted: #475569;
+
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-glow: rgba(79, 70, 229, 0.22);
+
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --danger-glow: rgba(220, 38, 38, 0.18);
+
+  --input-focus: #c7d2fe;
+  --surface-hover: rgba(15, 23, 42, 0.05);
+  --surface-subtle: rgba(15, 23, 42, 0.025);
 }
 
 /* --- Base Layout --- */
@@ -30,21 +53,24 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   margin: 0;
   padding: 0;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Extension Toolbar Popup Default Size */
 .app-container {
-  width: 470px;
+  width: 560px;
+  min-height: 580px;
   background-color: var(--bg-color);
-  padding: 16px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 14px;
   box-sizing: border-box;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 
 /* Options Page Full Tab layout */
-@media (min-width: 500px) {
+@media (min-width: 600px) {
   body {
     display: flex;
     justify-content: center;
@@ -54,22 +80,33 @@ body {
                 radial-gradient(circle at 10% 80%, rgba(239, 68, 68, 0.06), transparent 40%),
                 #070a13;
   }
+
+  [data-theme="light"] body {
+    background: radial-gradient(circle at 80% 20%, rgba(79, 70, 229, 0.08), transparent 45%),
+                radial-gradient(circle at 10% 80%, rgba(220, 38, 38, 0.04), transparent 45%),
+                #eef2f6;
+  }
   
   .app-container {
-    width: 520px;
+    width: 620px;
     background-color: rgba(19, 26, 44, 0.85);
     border: 1px solid var(--border-color);
     border-radius: 16px;
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(16px);
     margin: 40px auto;
-    min-height: 560px;
+    min-height: 640px;
     padding: 24px;
     gap: 16px;
   }
 
+  [data-theme="light"] .app-container {
+    background-color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.12);
+  }
+
   .list-container {
-    max-height: 380px;
+    max-height: 420px;
   }
 }
 
@@ -113,6 +150,55 @@ body {
   background: linear-gradient(to right, #ffffff, #cbd5e1);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+[data-theme="light"] .logo-text h1 {
+  background: linear-gradient(to right, #0f172a, #334155);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.theme-toggle-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--panel-bg);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+  color: var(--text-main);
+  border-color: var(--primary);
+  background: var(--surface-hover);
+  box-shadow: 0 0 12px var(--primary-glow);
+}
+
+.theme-toggle-btn .icon-sun {
+  display: block;
+}
+
+.theme-toggle-btn .icon-moon {
+  display: none;
+}
+
+[data-theme="light"] .theme-toggle-btn .icon-sun {
+  display: none;
+}
+
+[data-theme="light"] .theme-toggle-btn .icon-moon {
+  display: block;
 }
 
 .logo-text p {
