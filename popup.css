@@ -1489,15 +1489,30 @@ body {
   opacity: 1;
 }
 
-[data-theme="light"] .setting-inline-field label,
-[data-theme="light"] .unit-label {
+[data-theme="light"] .setting-inline-field label {
   color: #0f172a;
 }
 
-[data-theme="light"] #max-age-days-input {
-  background-color: #ffffff;
-  color: #0f172a;
+[data-theme="light"] .number-input-wrapper {
+  background: #ffffff;
   border-color: #cbd5e1;
+}
+
+[data-theme="light"] .number-input-wrapper:focus-within {
+  background: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-glow);
+}
+
+[data-theme="light"] .unit-label {
+  color: #475569;
+  font-weight: 500;
+}
+
+[data-theme="light"] #max-age-days-input {
+  background-color: transparent;
+  color: #0f172a;
+  font-weight: 600;
 }
 
 [data-theme="light"] .stat-label {
