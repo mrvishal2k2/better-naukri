@@ -50,7 +50,10 @@
 body {
   background-color: var(--bg-color);
   color: var(--text-main);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
   margin: 0;
   padding: 0;
   transition: background-color 0.25s ease, color 0.25s ease;
@@ -58,15 +61,20 @@ body {
 
 /* Extension Toolbar Popup Default Size */
 .app-container {
-  width: 560px;
-  min-height: 580px;
+  width: 500px;
   background-color: var(--bg-color);
-  padding: 18px 20px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   box-sizing: border-box;
   transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.app-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 /* Options Page Full Tab layout */
@@ -88,7 +96,7 @@ body {
   }
   
   .app-container {
-    width: 620px;
+    width: 560px;
     background-color: rgba(19, 26, 44, 0.85);
     border: 1px solid var(--border-color);
     border-radius: 16px;
@@ -1276,5 +1284,234 @@ body {
 .switch.small input:checked + .slider:before {
   transform: translateX(14px);
 }
+
+/* --- Icon & Flex Alignment Polish --- */
+.tab-btn svg,
+.loc-sub-btn svg,
+.btn-add svg,
+.btn-secondary svg,
+.btn-danger-outline svg,
+.theme-toggle-btn svg {
+  flex-shrink: 0;
+}
+
+/* --- Day Mode (Light Theme) Component Overrides --- */
+[data-theme="light"] .toggle-container {
+  background: var(--panel-bg);
+  border-color: var(--border-color);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .slider {
+  background-color: #cbd5e1;
+}
+
+[data-theme="light"] .status-banner.paused {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+[data-theme="light"] .banner-content {
+  color: #92400e;
+}
+
+[data-theme="light"] .banner-content strong {
+  color: #b45309;
+}
+
+[data-theme="light"] .mode-hint-banner {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #92400e;
+}
+
+[data-theme="light"] .mode-hint-banner strong {
+  color: #b45309;
+}
+
+[data-theme="light"] .tab-nav,
+[data-theme="light"] .loc-subnav {
+  background: #f1f5f9;
+  border-color: var(--border-color);
+}
+
+[data-theme="light"] .tab-btn,
+[data-theme="light"] .loc-sub-btn {
+  color: var(--text-muted);
+}
+
+[data-theme="light"] .tab-btn:hover,
+[data-theme="light"] .loc-sub-btn:hover {
+  color: var(--text-main);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .tab-btn.active {
+  background: var(--panel-bg);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .loc-sub-btn.active {
+  background: var(--panel-bg);
+  color: var(--text-main);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .tab-badge,
+[data-theme="light"] .sub-tab-badge {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-main);
+}
+
+[data-theme="light"] .input-wrapper input,
+[data-theme="light"] #search-input,
+[data-theme="light"] .search-box input,
+[data-theme="light"] .settings-select,
+[data-theme="light"] .settings-number-input {
+  background-color: var(--panel-bg);
+  color: var(--text-main);
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] #search-input:focus,
+[data-theme="light"] .input-wrapper input:focus {
+  background-color: #ffffff;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+
+[data-theme="light"] .search-icon {
+  color: #64748b;
+}
+
+[data-theme="light"] .input-wrapper input::placeholder,
+[data-theme="light"] #search-input::placeholder,
+[data-theme="light"] .search-box input::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+[data-theme="light"] .chip-btn {
+  background: var(--panel-bg);
+  color: var(--text-muted);
+  border-color: var(--border-color);
+}
+
+[data-theme="light"] .chip-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: rgba(79, 70, 229, 0.06);
+}
+
+[data-theme="light"] .list-container,
+[data-theme="light"] .settings-card {
+  background: var(--panel-bg);
+  border-color: var(--border-color);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .blocklist-item {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.08);
+  color: var(--text-main);
+}
+
+[data-theme="light"] .blocklist-item:hover {
+  background: #f1f5f9;
+}
+
+[data-theme="light"] .btn-secondary {
+  background: #f1f5f9;
+  color: var(--text-main);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .btn-secondary:hover {
+  background: #e2e8f0;
+}
+
+[data-theme="light"] .app-footer,
+[data-theme="light"] .footer-note {
+  color: var(--text-muted);
+  border-color: var(--border-color);
+}
+
+[data-theme="light"] .section-header h3,
+[data-theme="light"] #section-heading,
+[data-theme="light"] .settings-card-title,
+[data-theme="light"] .settings-card h4 {
+  color: #0f172a;
+}
+
+[data-theme="light"] .settings-card-desc,
+[data-theme="light"] .control-desc,
+[data-theme="light"] .empty-state {
+  color: #475569;
+}
+
+[data-theme="light"] .settings-tip,
+[data-theme="light"] .tip-banner,
+[data-theme="light"] .tip-box,
+[data-theme="light"] .tip-text {
+  background: transparent;
+  color: #1e293b;
+}
+
+[data-theme="light"] .settings-tip strong,
+[data-theme="light"] .tip-banner strong,
+[data-theme="light"] .tip-box strong,
+[data-theme="light"] .tip-text strong {
+  color: #0f172a;
+}
+
+[data-theme="light"] #clear-target-select,
+[data-theme="light"] .settings-select,
+[data-theme="light"] #clear-target-select option,
+[data-theme="light"] .settings-select option {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+[data-theme="light"] #item-input,
+[data-theme="light"] #company-input,
+[data-theme="light"] #search-input {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+[data-theme="light"] #item-input::placeholder,
+[data-theme="light"] #company-input::placeholder,
+[data-theme="light"] #search-input::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+[data-theme="light"] .setting-inline-field label,
+[data-theme="light"] .unit-label {
+  color: #0f172a;
+}
+
+[data-theme="light"] #max-age-days-input {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+[data-theme="light"] .stat-label {
+  color: #475569;
+}
+
+[data-theme="light"] .stat-value {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+[data-theme="light"] .stat-divider {
+  color: #94a3b8;
+}
+
 
 
