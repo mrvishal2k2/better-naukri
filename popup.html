@@ -327,6 +327,30 @@
       </section>
     </main>
 
+    <!-- Earned Rating Prompt (shown after 3+ days & 10+ unique filtered jobs) -->
+    <aside class="rate-prompt" id="rate-prompt" role="region" aria-label="Rate Better Naukri" hidden>
+      <div class="rate-prompt-top">
+        <span class="rate-prompt-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+          </svg>
+        </span>
+        <p class="rate-prompt-text">
+          Better Naukri has hidden <strong id="rate-prompt-count">10</strong> jobs for you. Finding it helpful? A quick rating helps others discover it.
+        </p>
+        <button type="button" class="rate-prompt-close" id="btn-rate-dismiss" title="Don't ask again" aria-label="Don't ask again">
+          <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div class="rate-prompt-actions">
+        <a class="rate-prompt-btn primary" id="btn-rate-now" href="https://chromewebstore.google.com/detail/jjccoeididefmdaimbkaampngcpdhdai/reviews" target="_blank" rel="noopener">Rate on Web Store</a>
+        <button type="button" class="rate-prompt-btn secondary" id="btn-rate-later">Later</button>
+      </div>
+    </aside>
+
     <!-- Footer / Stats -->
     <footer class="app-footer">
       <div class="stats-bar">
@@ -348,7 +372,7 @@
         </span>
       </div>
       <div class="footer-meta">
-        <span class="footer-version" title="Extension version">v<span id="app-version">1.3.5</span></span>
+        <span class="footer-version" title="Extension version">v<span id="app-version">1.3.6</span></span>
         <div class="footer-actions">
           <a class="footer-link footer-link-site" id="link-site" href="https://mrvishal2k2.me/projects/better-naukri" target="_blank" rel="noopener" title="Product page, live demo and docs">
             <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">

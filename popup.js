@@ -3,7 +3,7 @@
 // Read the version from the manifest so the footer and exports never drift
 const APP_VERSION = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function')
   ? chrome.runtime.getManifest().version
-  : '1.3.5';
+  : '1.3.6';
 
 // Synchronously apply cached theme before DOMContentLoaded to avoid dark-to-light flash
 try {
@@ -78,6 +78,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnResumeBanner = document.getElementById('btn-resume-banner');
   const themeToggleBtn = document.getElementById('theme-toggle-btn');
 
+  // Rating Prompt Elements
+  const ratePromptEl = document.getElementById('rate-prompt');
+  const ratePromptCountEl = document.getElementById('rate-prompt-count');
+  const btnRateNow = document.getElementById('btn-rate-now');
+  const btnRateLater = document.getElementById('btn-rate-later');
+  const btnRateDismiss = document.getElementById('btn-rate-dismiss');
+  const linkRateFooter = document.getElementById('link-rate');
+
+  const RATE_MIN_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+  const RATE_MIN_JOBS = 10;
+  const RATE_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+  const RATE_MAX_SNOOZES = 2;
+  const RATE_DISPLAY_CAP = 500;
+  let ratePromptSaving = false;
+
   // State
   let currentTheme = 'dark';
   let currentTab = 'companies'; // 'companies' | 'locations' | 'titles' | 'settings'
@@ -91,6 +106,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let targetTitles = [];
   let maxAgeFilterEnabled = false;
   let maxJobAgeDays = 30;
+  let firstSeenAt = null;
+  let filteredJobsCount = 0;
+  let ratePrompt = { status: 'pending', snoozedUntil: null, snoozeCount: 0 };
 
   const local = globalThis.chrome?.storage?.local;
   let settingsLoaded = false;
@@ -115,18 +133,23 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       done(result);
     },
-    set(data, done) {
+    set(data, done, options = {}) {
       const failed = () => {
-        updateToggleUI();
-        updateMaxAgeUI();
-        showPopupToast(settingsLoaded ? 'Could not save your filters. Try again.'
-          : 'Filters have not loaded. Reopen settings to retry.', 'error');
+        if (!options.silent) {
+          updateToggleUI();
+          updateMaxAgeUI();
+          updateRatePromptUI();
+          showPopupToast(settingsLoaded ? 'Could not save your filters. Try again.'
+            : 'Filters have not loaded. Reopen settings to retry.', 'error');
+        }
+        options.onComplete?.(false);
       };
       if (!settingsLoaded) return failed();
       if (local) {
         local.set(data, () => {
           if (chrome.runtime.lastError) return failed();
           done();
+          options.onComplete?.(true);
         });
         return;
       }
@@ -138,6 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return failed();
       }
       done();
+      options.onComplete?.(true);
     }
   };
 
@@ -158,6 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
     storage.set({ filterEnabled: enabled }, () => {
       filterEnabled = enabled;
       updateToggleUI();
+      updateRatePromptUI();
     });
   }
 
@@ -462,6 +487,127 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function normalizeRatePrompt(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return { status: 'pending', snoozedUntil: null, snoozeCount: 0 };
+    }
+    const status = ['pending', 'snoozed', 'rated', 'dismissed'].includes(raw.status) ? raw.status : 'pending';
+    const snoozedUntil = Number.isFinite(raw.snoozedUntil) ? raw.snoozedUntil : null;
+    const snoozeCount = Number.isFinite(raw.snoozeCount) && raw.snoozeCount >= 0 ? Math.trunc(raw.snoozeCount) : 0;
+    return { status, snoozedUntil, snoozeCount };
+  }
+
+  function normalizeFilteredCount(raw) {
+    return Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0;
+  }
+
+  function shouldShowRatePrompt(now = Date.now()) {
+    if (!settingsLoaded || !filterEnabled) return false;
+    if (!Number.isFinite(firstSeenAt) || firstSeenAt <= 0 || now - firstSeenAt < RATE_MIN_AGE_MS) return false;
+    if (filteredJobsCount < RATE_MIN_JOBS) return false;
+    if (ratePrompt.status === 'rated' || ratePrompt.status === 'dismissed') return false;
+    if (ratePrompt.status === 'snoozed') {
+      return Number.isFinite(ratePrompt.snoozedUntil) && now >= ratePrompt.snoozedUntil;
+    }
+    return true;
+  }
+
+  function setRatePromptBusy(busy) {
+    if (btnRateLater) btnRateLater.disabled = busy;
+    if (btnRateDismiss) btnRateDismiss.disabled = busy;
+    if (btnRateNow) {
+      if (busy) btnRateNow.setAttribute('aria-disabled', 'true');
+      else btnRateNow.removeAttribute('aria-disabled');
+    }
+  }
+
+  function updateRatePromptUI() {
+    if (!ratePromptEl) return;
+    const visible = shouldShowRatePrompt();
+    ratePromptEl.hidden = !visible;
+    if (visible && ratePromptCountEl) {
+      ratePromptCountEl.textContent = filteredJobsCount > RATE_DISPLAY_CAP
+        ? `${RATE_DISPLAY_CAP}+`
+        : filteredJobsCount.toLocaleString();
+    }
+  }
+
+  function saveRatePrompt(nextState, { silent = false, toast = null, onComplete = null } = {}) {
+    if (ratePromptSaving) return;
+    ratePromptSaving = true;
+    setRatePromptBusy(true);
+    storage.set({ ratePrompt: nextState }, () => {
+      ratePrompt = nextState;
+      updateRatePromptUI();
+      if (toast) showPopupToast(toast);
+    }, {
+      silent,
+      onComplete: (ok) => {
+        ratePromptSaving = false;
+        setRatePromptBusy(false);
+        onComplete?.(ok);
+      }
+    });
+  }
+
+  function bindRateLink(linkEl) {
+    if (!linkEl) return;
+    linkEl.addEventListener('click', (e) => {
+      const url = linkEl.href;
+      const canOpenTab = typeof globalThis.chrome?.tabs?.create === 'function';
+      if (canOpenTab) e.preventDefault();
+      if (ratePromptSaving) return;
+      const openTab = () => {
+        if (!canOpenTab) return;
+        globalThis.chrome.tabs.create({ url }, () => {
+          void globalThis.chrome.runtime?.lastError;
+        });
+      };
+      if (!settingsLoaded || ratePrompt.status === 'rated') {
+        openTab();
+        return;
+      }
+      saveRatePrompt(
+        { status: 'rated', snoozedUntil: null, snoozeCount: ratePrompt.snoozeCount },
+        { silent: true, onComplete: openTab }
+      );
+    });
+    linkEl.addEventListener('auxclick', (e) => {
+      if (e.button !== 1 || !settingsLoaded || ratePromptSaving || ratePrompt.status === 'rated') return;
+      saveRatePrompt(
+        { status: 'rated', snoozedUntil: null, snoozeCount: ratePrompt.snoozeCount },
+        { silent: true }
+      );
+    });
+  }
+
+  bindRateLink(btnRateNow);
+  bindRateLink(linkRateFooter);
+
+  if (btnRateLater) {
+    btnRateLater.addEventListener('click', () => {
+      if (ratePromptSaving) return;
+      const nextSnoozeCount = ratePrompt.snoozeCount + 1;
+      const nextState = nextSnoozeCount >= RATE_MAX_SNOOZES
+        ? { status: 'dismissed', snoozedUntil: null, snoozeCount: nextSnoozeCount }
+        : { status: 'snoozed', snoozedUntil: Date.now() + RATE_SNOOZE_MS, snoozeCount: nextSnoozeCount };
+      const message = nextState.status === 'dismissed'
+        ? "Got it, we won't ask again"
+        : "We'll remind you in 14 days";
+      saveRatePrompt(nextState, { toast: message });
+    });
+  }
+
+  if (btnRateDismiss) {
+    btnRateDismiss.addEventListener('click', () => {
+      if (ratePromptSaving) return;
+      saveRatePrompt(
+        { status: 'dismissed', snoozedUntil: null, snoozeCount: ratePrompt.snoozeCount },
+        { toast: "Got it, we won't ask again" }
+      );
+    });
+  }
+
   // Load from storage
   function loadAll() {
     storage.get({
@@ -473,7 +619,10 @@ document.addEventListener('DOMContentLoaded', () => {
       filterEnabled: true,
       maxAgeFilterEnabled: false,
       maxJobAgeDays: 30,
-      theme: 'dark'
+      theme: 'dark',
+      firstSeenAt: null,
+      filteredJobsCount: 0,
+      ratePrompt: null
     }, (result) => {
       settingsLoaded = true;
       blockedCompanies = result.blockedCompanies || [];
@@ -485,11 +634,20 @@ document.addEventListener('DOMContentLoaded', () => {
       maxAgeFilterEnabled = !!result.maxAgeFilterEnabled;
       maxJobAgeDays = clampAge(Number(result.maxJobAgeDays) || 30);
       currentTheme = result.theme === 'light' ? 'light' : 'dark';
+      filteredJobsCount = normalizeFilteredCount(result.filteredJobsCount);
+      ratePrompt = normalizeRatePrompt(result.ratePrompt);
+      if (Number.isFinite(result.firstSeenAt) && result.firstSeenAt > 0) {
+        firstSeenAt = result.firstSeenAt;
+      } else {
+        firstSeenAt = Date.now();
+        storage.set({ firstSeenAt }, () => {}, { silent: true });
+      }
       applyTheme(currentTheme);
 
       updateToggleUI();
       updateBadges();
       updateMaxAgeUI();
+      updateRatePromptUI();
       renderList();
     });
   }
@@ -521,6 +679,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (changes.filterEnabled !== undefined) {
           filterEnabled = changes.filterEnabled.newValue !== false;
           updateToggleUI();
+          updateRatePromptUI();
+        }
+        if (changes.firstSeenAt !== undefined) {
+          firstSeenAt = Number.isFinite(changes.firstSeenAt.newValue) && changes.firstSeenAt.newValue > 0
+            ? changes.firstSeenAt.newValue
+            : null;
+          updateRatePromptUI();
+        }
+        if (changes.filteredJobsCount !== undefined) {
+          filteredJobsCount = normalizeFilteredCount(changes.filteredJobsCount.newValue);
+          updateRatePromptUI();
+        }
+        if (changes.ratePrompt !== undefined) {
+          ratePrompt = normalizeRatePrompt(changes.ratePrompt.newValue);
+          updateRatePromptUI();
         }
         if (changes.maxAgeFilterEnabled !== undefined) {
           maxAgeFilterEnabled = !!changes.maxAgeFilterEnabled.newValue;

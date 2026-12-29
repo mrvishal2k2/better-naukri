@@ -1718,5 +1718,181 @@ html.theme-transition .app-container {
   box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25);
 }
 
+/* --- Earned Rating Prompt --- */
+.rate-prompt[hidden] {
+  display: none;
+}
+
+.rate-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(99, 102, 241, 0.08));
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  border-radius: 10px;
+}
+
+.rate-prompt-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rate-prompt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  flex-shrink: 0;
+}
+
+.rate-prompt-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #e2e8f0;
+}
+
+.rate-prompt-text strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.rate-prompt-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -3px -3px -3px 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rate-prompt-close:hover {
+  background: var(--surface-hover);
+  color: var(--text-main);
+}
+
+.rate-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 30px;
+}
+
+.rate-prompt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.rate-prompt-btn.primary {
+  background: #4f46e5;
+  border: 1px solid #4f46e5;
+  color: #ffffff;
+}
+
+.rate-prompt-btn.primary:hover {
+  background: #4338ca;
+  border-color: #4338ca;
+}
+
+.rate-prompt-btn.secondary {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.rate-prompt-btn.secondary:hover {
+  background: var(--surface-hover);
+  color: var(--text-main);
+}
+
+.rate-prompt-btn:disabled,
+.rate-prompt-close:disabled,
+.rate-prompt-btn[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.rate-prompt-btn:focus-visible,
+.rate-prompt-close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Keep the toolbar popup within Chrome's 600px height cap only while the prompt is shown. */
+@media (max-width: 599px) {
+  .app-container:has(.rate-prompt:not([hidden])) {
+    gap: 7px;
+    padding: 10px 16px;
+  }
+
+  .app-container:has(.rate-prompt:not([hidden])) .list-container {
+    max-height: 110px;
+  }
+
+  .app-container:has(.rate-prompt:not([hidden])):has(#loc-subnav[style*="flex"], #title-subnav[style*="flex"]) .list-container {
+    max-height: 64px;
+  }
+
+  .app-container:has(.rate-prompt:not([hidden])) .mode-hint-banner .hint-foot {
+    display: none;
+  }
+
+  .app-container:has(.rate-prompt:not([hidden])) .settings-section {
+    max-height: 275px;
+  }
+}
+
+[data-theme="light"] .rate-prompt {
+  background: linear-gradient(135deg, #fffbeb, rgba(79, 70, 229, 0.05));
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+[data-theme="light"] .rate-prompt-icon {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+[data-theme="light"] .rate-prompt-text {
+  color: #334155;
+}
+
+[data-theme="light"] .rate-prompt-text strong {
+  color: #0f172a;
+}
+
+[data-theme="light"] .rate-prompt-btn.secondary {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #475569;
+}
+
+[data-theme="light"] .rate-prompt-btn.secondary:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
 
 

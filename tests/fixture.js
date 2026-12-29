@@ -16,7 +16,7 @@ function card(id, company, title = 'Java Engineer', location = 'Pune') {
   </div>`;
 }
 
-async function fixture(t, { html, path = '/search', settings = {}, popup = false, failRead = false } = {}) {
+async function fixture(t, { html, path = '/search', settings = {}, popup = false, failRead = false, onMessage = null } = {}) {
   const { window } = new JSDOM(popup ? read('popup.html') : html, {
     url: 'https://www.naukri.com' + path, runScripts: 'outside-only'
   });
@@ -30,7 +30,10 @@ async function fixture(t, { html, path = '/search', settings = {}, popup = false
   const saved = structuredClone(settings);
   const listeners = [];
   let failure = failRead ? 'get' : null;
-  const runtime = { getManifest: () => manifest, sendMessage: (_, done) => done?.() };
+  const runtime = {
+    getManifest: () => manifest,
+    sendMessage: (msg, done) => (onMessage ? onMessage(msg, done, runtime) : done?.({ ok: true }))
+  };
 
   // Chrome copies stored values and only exposes lastError during the callback.
   function complete(action, done) {

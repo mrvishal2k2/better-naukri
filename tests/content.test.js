@@ -203,3 +203,94 @@ test('failed on-page writes report failure without hiding the job', async t => {
   assert.match(query('.naukri-toast').textContent, /unable|could not|failed/i);
   assert.equal(query('.naukri-blocked-card'), null);
 });
+
+test('batches unique filtered job IDs once and ignores unblocked, ID-less, paused, and reblocked cards', async t => {
+  const sent = [];
+  const onMessage = (msg, done) => {
+    if (msg.action === 'record_filtered_jobs') sent.push([...msg.ids]);
+    done?.({ ok: true });
+  };
+  const idless = card('9', 'Blocked Co').replace('data-job-id="9"', '').replace('/job-listings-dev-9', '/no-id');
+  const html = idless + card(first, 'Blocked Co') + card(second, 'Target');
+  const { query, window } = await fixture(t, {
+    html,
+    settings: { blockedCompanies: ['Blocked Co'], filterEnabled: false },
+    onMessage
+  });
+  await wait(380);
+  assert.deepEqual(sent, []);
+
+  query('#naukri-widget-quick-resume').click();
+  await wait(380);
+  assert.deepEqual(sent, [[first]]);
+
+  window.document.body.insertAdjacentHTML('beforeend', card('323456789012', 'Allowed Co'));
+  await wait(550);
+  assert.deepEqual(sent, [[first]]);
+
+  // Block Target -> counts second once; unblock & reblock does not resend
+  query(`[data-job-id="${second}"] .naukri-block-comp-btn`).click();
+  await wait(380);
+  query('.naukri-toast-action').click();
+  await wait(380);
+  query(`[data-job-id="${second}"] .naukri-block-comp-btn`).click();
+  await wait(380);
+  assert.deepEqual(sent, [[first], [second]]);
+});
+
+test('backs off silently on failed count messages and stops after settled response or ratePrompt change', async t => {
+  const sent = [];
+  let fail = true;
+  const onMessage = (msg, done) => {
+    if (msg.action === 'record_filtered_jobs') {
+      sent.push(msg.ids);
+      done?.(fail ? { ok: false } : { ok: true, settled: true });
+      return;
+    }
+    done?.({ ok: true });
+  };
+  const { query, window } = await fixture(t, {
+    html: card(first, 'Blocked Co'),
+    settings: { blockedCompanies: ['Blocked Co'] },
+    onMessage
+  });
+  await wait(380);
+  assert.equal(sent.length, 1);
+  assert.equal(query('.naukri-toast'), null);
+
+  // Should NOT hammer every 300ms while backing off (2s base delay)
+  await wait(650);
+  assert.equal(sent.length, 1);
+
+  fail = false;
+  await wait(1600);
+  assert.equal(sent.length, 2);
+
+  // After settled: true, new blocked cards send nothing and ratePrompt changes do not rescan DOM
+  window.document.body.insertAdjacentHTML('beforeend', card(second, 'Blocked Co'));
+  await wait(550);
+  assert.equal(sent.length, 2);
+});
+
+test('ratePrompt storage updates stop tracking without triggering redundant DOM scans', async t => {
+  const sent = [];
+  const onMessage = (msg, done) => {
+    if (msg.action === 'record_filtered_jobs') sent.push([...msg.ids]);
+    done?.({ ok: true });
+  };
+  const { window } = await fixture(t, { html: card(first, 'Blocked Co'), settings: { blockedCompanies: ['Blocked Co'] }, onMessage });
+  await wait(380);
+  assert.equal(sent.length, 1);
+  let writes = 0;
+  const observer = new window.MutationObserver(() => { writes++; });
+  observer.observe(window.document.body, { childList: true, subtree: true, characterData: true });
+  await new Promise(resolve => window.chrome.storage.local.set({
+    ratePrompt: { status: 'dismissed', snoozedUntil: null, snoozeCount: 1 }
+  }, resolve));
+  await wait(300);
+  observer.disconnect();
+  assert.equal(writes, 0);
+  window.document.body.insertAdjacentHTML('beforeend', card(second, 'Blocked Co'));
+  await wait(550);
+  assert.equal(sent.length, 1);
+});

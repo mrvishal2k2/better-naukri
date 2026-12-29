@@ -1021,6 +1021,78 @@ function updateJobDetailsPage() {
   }
 }
 
+const COUNT_FLUSH_MS = 300;
+const COUNT_RETRY_BASE_MS = 2000;
+const COUNT_MAX_RETRIES = 3;
+const countedFilteredIds = new Set();
+const pendingFilteredIds = new Set();
+let countFlushInFlight = false;
+let countFlushTimer = null;
+let countFailureCount = 0;
+let ratePromptSettled = false;
+
+function stopFilteredCountTracking() {
+  ratePromptSettled = true;
+  pendingFilteredIds.clear();
+  clearTimeout(countFlushTimer);
+  countFlushTimer = null;
+}
+
+function scheduleFilteredCountFlush(delayMs = COUNT_FLUSH_MS) {
+  if (ratePromptSettled || countFlushInFlight || countFlushTimer || pendingFilteredIds.size === 0) return;
+  countFlushTimer = setTimeout(() => {
+    countFlushTimer = null;
+    flushFilteredCount();
+  }, delayMs);
+}
+
+function restorePendingIds(batch) {
+  if (ratePromptSettled) return;
+  for (const id of batch) {
+    if (!countedFilteredIds.has(id)) pendingFilteredIds.add(id);
+  }
+}
+
+function flushFilteredCount() {
+  if (ratePromptSettled || countFlushInFlight || pendingFilteredIds.size === 0) return;
+  const batch = [...pendingFilteredIds];
+  pendingFilteredIds.clear();
+  countFlushInFlight = true;
+
+  try {
+    chrome.runtime.sendMessage({ action: 'record_filtered_jobs', ids: batch }, res => {
+      countFlushInFlight = false;
+      if (res?.settled) {
+        stopFilteredCountTracking();
+        return;
+      }
+      if (chrome.runtime.lastError || !res?.ok) {
+        restorePendingIds(batch);
+        countFailureCount += 1;
+        // Back off briefly and stop automatic retries after a few failures (next scan retries).
+        if (countFailureCount <= COUNT_MAX_RETRIES) {
+          scheduleFilteredCountFlush(COUNT_RETRY_BASE_MS * (2 ** (countFailureCount - 1)));
+        }
+        return;
+      }
+      countFailureCount = 0;
+      batch.forEach(id => countedFilteredIds.add(id));
+      scheduleFilteredCountFlush();
+    });
+  } catch (e) {
+    // Extension context was invalidated (e.g. after update/reload); stop trying.
+    countFlushInFlight = false;
+    stopFilteredCountTracking();
+  }
+}
+
+function recordFilteredJobId(jobId) {
+  if (ratePromptSettled) return;
+  const id = jobId ? String(jobId).trim() : '';
+  if (!id || countedFilteredIds.has(id) || pendingFilteredIds.has(id)) return;
+  pendingFilteredIds.add(id);
+}
+
 // Process a single job card element
 function processCard(card) {
   // The site can replace an entire job while keeping its outer card and buttons.
@@ -1112,6 +1184,7 @@ function processCard(card) {
     card.dataset.blockedTitleReason = titleReason || "";
     card.dataset.blockedAgeFlag = ageBlocked ? "true" : "false";
     card.dataset.blockedAgeReason = ageReason || "";
+    recordFilteredJobId(jobId);
   } else {
     card.classList.remove('naukri-blocked-card', 'naukri-item-revealed');
     card.removeAttribute('data-revealed-badge');
@@ -1132,6 +1205,7 @@ function scanPage() {
   updateJobDetailsPage();
   updateCardRevealStates();
   createOrUpdateWidget();
+  scheduleFilteredCountFlush();
   // This synchronous pass already covered the page. Discard our own DOM writes.
   observer.takeRecords();
 }
@@ -1557,6 +1631,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (changes.targetTitles) {
       targetTitles = (changes.targetTitles.newValue || []).map(t => t.toLowerCase().trim());
       changed = true;
+    }
+    if (changes.ratePrompt !== undefined) {
+      const status = changes.ratePrompt.newValue?.status;
+      if (status === 'rated' || status === 'dismissed') stopFilteredCountTracking();
+      else ratePromptSettled = false;
     }
     if (changes.blockedTitles) {
       blockedTitles = (changes.blockedTitles.newValue || []).map(t => t.toLowerCase().trim());

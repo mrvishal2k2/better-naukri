@@ -12,10 +12,75 @@ function updateGlobalBadge(enabled) {
   }
 }
 
+const RECENT_FILTERED_IDS_LIMIT = 500;
+let filteredCountQueue = Promise.resolve();
+
+function recordFilteredJobs(rawIds) {
+  const ids = Array.isArray(rawIds)
+    ? [...new Set(rawIds.map(id => id == null ? '' : String(id).trim()).filter(Boolean))]
+    : [];
+  if (ids.length === 0) return Promise.resolve({ ok: true });
+
+  const task = filteredCountQueue.then(() => new Promise(resolve => {
+    try {
+      chrome.storage.local.get(
+        { filteredJobsCount: 0, recentFilteredIds: [], ratePrompt: null },
+        result => {
+          if (chrome.runtime.lastError || !result) {
+            resolve({ ok: false });
+            return;
+          }
+          const status = result.ratePrompt?.status;
+          if (status === 'rated' || status === 'dismissed') {
+            resolve({ ok: true, settled: true });
+            return;
+          }
+
+          const existingIds = Array.isArray(result.recentFilteredIds)
+            ? result.recentFilteredIds.map(String)
+            : [];
+          const seen = new Set(existingIds);
+          const fresh = ids.filter(id => !seen.has(id));
+          if (fresh.length === 0) {
+            resolve({ ok: true });
+            return;
+          }
+
+          const baseCount = Number.isFinite(result.filteredJobsCount) && result.filteredJobsCount >= 0
+            ? Math.trunc(result.filteredJobsCount)
+            : 0;
+          const nextRecent = [...existingIds, ...fresh].slice(-RECENT_FILTERED_IDS_LIMIT);
+
+          chrome.storage.local.set({
+            filteredJobsCount: baseCount + fresh.length,
+            recentFilteredIds: nextRecent
+          }, () => {
+            if (chrome.runtime.lastError) {
+              resolve({ ok: false });
+              return;
+            }
+            resolve({ ok: true });
+          });
+        }
+      );
+    } catch (e) {
+      resolve({ ok: false });
+    }
+  }));
+  // Keep the queue alive even if a single task ever rejects unexpectedly.
+  filteredCountQueue = task.catch(() => {});
+  return task;
+}
+
 function loadBadge() {
-  chrome.storage.local.get({ filterEnabled: true }, result => {
+  chrome.storage.local.get({ filterEnabled: true, firstSeenAt: null }, result => {
     if (chrome.runtime.lastError || !result) return;
     updateGlobalBadge(result.filterEnabled !== false);
+    if (!Number.isFinite(result.firstSeenAt) || result.firstSeenAt <= 0) {
+      chrome.storage.local.set({ firstSeenAt: Date.now() }, () => {
+        void chrome.runtime.lastError;
+      });
+    }
   });
 }
 
@@ -41,6 +106,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       }
     });
     return true; // Keep message port open for async response
+  }
+
+  if (request.action === "record_filtered_jobs") {
+    recordFilteredJobs(request.ids)
+      .then(res => sendResponse(res))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
   }
 
   if (request.action === "update_tab_badge") {
