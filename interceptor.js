@@ -13,8 +13,13 @@
       if (el.textContent) {
         try {
           const prev = JSON.parse(el.textContent);
+          // Search results often contain only vacancies or dates for a job we already know.
+          for (const [id, stats] of Object.entries(detail)) {
+            if (id === '_activeJob' || id === detail._activeJob?.jobId || !prev[id]) continue;
+            const supplied = Object.entries(stats).filter(([, value]) => value != null);
+            detail[id] = { ...prev[id], ...Object.fromEntries(supplied) };
+          }
           merged = { ...prev, ...detail };
-          if (detail._activeJob) merged._activeJob = detail._activeJob;
         } catch(e) {}
       }
       el.textContent = JSON.stringify(merged);
@@ -22,7 +27,13 @@
     window.dispatchEvent(new CustomEvent('better-naukri-job-stats', { detail }));
   }
 
-  function parseAndDispatch(data, url) {
+  function jobIdFromUrl(url) {
+    const parsed = new URL(url, window.location.origin);
+    return parsed.searchParams.get('jobId') || parsed.pathname.match(/\/job\/(\d+)(?:\/|$)/)?.[1]
+      || parsed.pathname.match(/-(\d{8,14})\/?$/)?.[1];
+  }
+
+  function parseAndDispatch(data, url, pageUrl) {
     if (!data || typeof data !== 'object') return;
 
     const stats = {};
@@ -53,10 +64,7 @@
 
     let activeJob = null;
     if (applyCount !== undefined || vacancy !== undefined || views !== undefined || createdDate !== undefined) {
-      if (!jobId && url) {
-        const m = url.match(/\/job\/(\d+)/) || url.match(/-(\d{8,14})/);
-        if (m) jobId = m[1];
-      }
+      if (!jobId) jobId = jobIdFromUrl(url) || jobIdFromUrl(pageUrl);
 
       const isBulkUrl = url && (url.includes('/simjobs/') || url.includes('/search/'));
       if (!isBulkUrl || (data.jobDetails && !Array.isArray(data.jobDetails))) {
@@ -113,7 +121,8 @@
       }
     }
 
-    if (activeJob) {
+    // A late response may populate its own cache entry, never the next page's fallback.
+    if (activeJob && pageUrl === window.location.href) {
       saveAndDispatch({ ...stats, _activeJob: activeJob });
     } else if (Object.keys(stats).length > 0) {
       saveAndDispatch(stats);
@@ -138,11 +147,12 @@
   const origFetch = window.fetch;
   if (typeof origFetch === 'function') {
     window.fetch = async function(...args) {
+      const pageUrl = window.location.href;
       const res = await origFetch.apply(this, args);
       try {
         const urlStr = getUrlString(args[0]);
         if (checkUrl(urlStr)) {
-          res.clone().json().then(data => parseAndDispatch(data, urlStr)).catch(() => {});
+          res.clone().json().then(data => parseAndDispatch(data, urlStr, pageUrl)).catch(() => {});
         }
       } catch (e) {}
       return res;
@@ -157,6 +167,7 @@
     return origOpen.apply(this, arguments);
   };
   XMLHttpRequest.prototype.send = function() {
+    const pageUrl = window.location.href;
     this.addEventListener('load', function() {
       try {
         if (checkUrl(this._bnUrl)) {
@@ -167,21 +178,22 @@
             data = JSON.parse(this.responseText);
           }
           if (data) {
-            parseAndDispatch(data, this._bnUrl);
+            parseAndDispatch(data, this._bnUrl, pageUrl);
           }
         }
       } catch (e) {}
-    });
+    }, { once: true });
     return origSend.apply(this, arguments);
   };
 
   // Also check if initial state is already attached to window (SSR support)
+  const initialUrl = window.location.href;
   function checkInitialState() {
     try {
       const state = window.__INITIAL_STATE__ || window.__PRELOADED_STATE__ || window.__NEXT_DATA__;
       if (state) {
         const unwrapped = state.props?.pageProps || state.initialState || state;
-        parseAndDispatch(unwrapped, window.location.href);
+        parseAndDispatch(unwrapped, initialUrl, initialUrl);
       }
     } catch (e) {}
   }

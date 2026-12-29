@@ -32,10 +32,10 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 ### 1. 🏢 Company Blocklist
 * Block any company with **1-click** using the "Block" button injected next to company names on Naukri search cards.
 * Manage your blocklist anytime via the extension popup.
-* Instantly hides all postings from blocked companies across all search pages.
+* Blocking matches the full company name, ignoring case and extra spaces. Blocking *Target* keeps *On Target Solutions* visible.
 
 ### 2. 📍 Cities
-* **Hide:** With Only show empty, a job that mentions a hidden city is hidden, even if it lists another city. Bangalore also matches Bengaluru. Remote also matches work from home.
+* **Hide:** With Only show empty, a job that mentions a hidden city is hidden, even if it lists another city. Bangalore also matches Bengaluru. Remote also matches work from home. Delhi / NCR counts as one region.
 * **Only show:** Optional. You only see jobs in these cities. A job listed as Bengaluru, Mysore, Hyderabad still shows when Bengaluru is here, even if Hyderabad is in Hide. Leave it empty to see every city except the ones you hid.
 
 ### 3. 💼 Titles
@@ -77,7 +77,7 @@ Anyone searching for jobs on Naukri.com in India knows the frustration:
 
 ### 7. 💾 Backup, Restore & Settings Hub
 * **JSON Export & Import:** Export your filters (blocked companies, cities, title words, and the age limit) into a JSON backup file.
-* **Smart Deduplicating Import:** Importing a JSON backup merges seamlessly with existing rules without duplicate entries.
+* **Import:** Lists merge without duplicates, ignoring case and extra spaces. The first spelling is kept. A backup can also restore the paused or active state and the age settings. The age limit stays between 1 and 365 whole days.
 * **Clear Lists Manager:** Easily reset individual lists or perform a complete reset from the Settings tab.
 
 ### 8. 🔒 100% Private & Local
@@ -127,6 +127,17 @@ I've been using Better Naukri in my own job search and open-sourced it so other 
 * Native `MutationObserver` for real-time DOM filtering on infinite scroll and pagination
 
 ---
+
+## Local tests
+
+Run these commands from the repository root with Node.js 22 and npm.
+
+```sh
+npm --prefix tests ci
+npm --prefix tests test
+```
+
+The tests run the extension scripts against sample pages with simulated Chrome storage. They use jsdom only for testing and never contact Naukri.
 
 ## 🤝 Contributing
 Contributions, bug reports, and feature suggestions are welcome! Feel free to open an issue or submit a pull request.

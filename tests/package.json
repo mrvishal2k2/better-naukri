@@ -1,0 +1,10 @@
+{
+  "name": "better-naukri-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test *.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

@@ -12,25 +12,15 @@ function updateGlobalBadge(enabled) {
   }
 }
 
-// Initial badge check on startup/install
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.get({
-    filterEnabled: true,
-    blockedCompanies: [],
-    blockedLocations: [],
-    blockedTitles: [],
-    targetLocations: [],
-    targetTitles: [],
-    maxAgeFilterEnabled: false,
-    maxJobAgeDays: 30
-  }, (res) => {
-    updateGlobalBadge(res.filterEnabled !== false);
+function loadBadge() {
+  chrome.storage.local.get({ filterEnabled: true }, result => {
+    if (chrome.runtime.lastError || !result) return;
+    updateGlobalBadge(result.filterEnabled !== false);
   });
-});
+}
 
-chrome.storage.local.get({ filterEnabled: true }, (res) => {
-  updateGlobalBadge(res.filterEnabled !== false);
-});
+chrome.runtime.onInstalled.addListener(loadBadge);
+loadBadge();
 
 // React to filter toggle changes
 chrome.storage.onChanged.addListener((changes, areaName) => {

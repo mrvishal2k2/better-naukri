@@ -89,49 +89,27 @@ function closeActivePopover() {
 let latestActiveJobStats = null;
 const jobStatsMap = new Map();
 
-function syncFromDomBridge() {
-  const el = document.getElementById('better-naukri-data');
-  if (el && el.textContent) {
-    try {
-      const data = JSON.parse(el.textContent);
-      if (data._activeJob) {
-        latestActiveJobStats = data._activeJob;
-        if (data._activeJob.jobId) {
-          jobStatsMap.set(data._activeJob.jobId, data._activeJob);
-        }
-      }
-      for (const [id, val] of Object.entries(data)) {
-        if (id !== '_activeJob') {
-          jobStatsMap.set(id, val);
-        }
-      }
-    } catch (e) {}
+function receiveStats(stats) {
+  if (stats._activeJob) {
+    latestActiveJobStats = { ...stats._activeJob, pageUrl: window.location.href };
+    if (stats._activeJob.jobId) jobStatsMap.set(String(stats._activeJob.jobId), stats._activeJob);
+  }
+  for (const [id, data] of Object.entries(stats)) {
+    if (id !== '_activeJob') jobStatsMap.set(id, data);
   }
 }
 
-window.addEventListener('better-naukri-job-stats', (e) => {
-  const stats = e.detail;
-  if (!stats) {
-    syncFromDomBridge();
-    return;
-  }
+// The bridge holds responses that arrived before this content script was ready.
+function syncFromDomBridge() {
+  const json = document.getElementById('better-naukri-data')?.textContent;
+  if (!json) return;
+  try { receiveStats(JSON.parse(json)); } catch (e) {}
+}
 
-  if (stats._activeJob) {
-    latestActiveJobStats = stats._activeJob;
-    if (stats._activeJob.jobId) {
-      jobStatsMap.set(stats._activeJob.jobId, stats._activeJob);
-    }
-  }
-
-  for (const [id, data] of Object.entries(stats)) {
-    if (id !== '_activeJob') {
-      jobStatsMap.set(id, data);
-    }
-  }
-
+window.addEventListener('better-naukri-job-stats', e => {
+  if (e.detail) receiveStats(e.detail);
+  else syncFromDomBridge();
   scanPage();
-  updateJobDetailsPage();
-  updateJobCardDates();
 });
 
 // Common Indian city & work-mode synonyms for smart matching
@@ -311,13 +289,7 @@ function matchesTerm(haystack, term) {
 
 // Check if a company name is on the blocklist
 function isBlocked(companyName) {
-  if (!companyName || blockedCompanies.length === 0) return false;
-  const lowerName = companyName.toLowerCase().trim();
-  
-  return blockedCompanies.some(blocked => {
-    if (!blocked) return false;
-    return matchesTerm(lowerName, blocked);
-  });
+  return !!companyName && blockedCompanies.includes(companyName.trim().replace(/\s+/g, ' ').toLowerCase());
 }
 
 // React matches ReactJS and React.js. Front End matches Frontend.
@@ -342,6 +314,10 @@ function matchesTitleTerm(haystack, term) {
 
 function termMatchesText(text, term, aliases, looseTitle) {
   if (!text || !term) return false;
+  if (aliases) {
+    text = text.replace(/\bDelhi\s*\/\s*NCR\b/gi, 'Delhi NCR');
+    term = term.replace(/\bDelhi\s*\/\s*NCR\b/gi, 'Delhi NCR');
+  }
   if (looseTitle ? matchesTitleTerm(text, term) : matchesTerm(text, term)) return true;
   if (!aliases) return false;
   const list = aliases[String(term).toLowerCase().trim()];
@@ -362,7 +338,8 @@ function workModeParts(cardElement) {
 function splitPlaceParts(text) {
   const raw = (text || '').trim();
   if (!raw) return [];
-  const parts = raw.split(/\s*[/|,]\s*/).map(part => part.trim()).filter(Boolean);
+  // Delhi / NCR is one region, unlike a slash-separated list of cities.
+  const parts = raw.split(/\s*(?:[,|]|\/(?!\s*NCR\b))\s*/i).map(part => part.trim()).filter(Boolean);
   return parts.length ? parts : [raw];
 }
 
@@ -421,7 +398,12 @@ function fieldShouldHide(rawText, onlyShowTerms, hideTerms, options) {
 
 // Inject the Block button next to the company name in the card
 function injectBlockButton(card, companyName) {
-  if (card.querySelector('.naukri-block-comp-btn')) return;
+  const existing = card.querySelector('.naukri-block-comp-btn');
+  if (existing) {
+    const tooltip = `Block all postings from ${companyName}`;
+    if (existing.title !== tooltip) existing.title = tooltip;
+    return;
+  }
 
   const selectors = [
     'a.comp-name',
@@ -456,14 +438,15 @@ function injectBlockButton(card, companyName) {
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    addCompanyToBlocklist(companyName);
+    const current = getCompanyName(card);
+    if (current) addCompanyToBlocklist(current);
   });
 
   compEl.parentNode.insertBefore(btn, compEl.nextSibling);
 }
 
 // Inject the Exclude Loc button next to the location in the card
-function injectLocationBlockButton(card, locationStr) {
+function injectLocationBlockButton(card) {
   if (card.querySelector('.naukri-block-loc-btn')) return;
 
   const selectors = [
@@ -500,7 +483,8 @@ function injectLocationBlockButton(card, locationStr) {
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    handleLocationBlockClick(locationStr, btn);
+    const current = getJobLocation(card);
+    if (current) handleLocationBlockClick(current, btn);
   });
 
   locEl.parentNode.insertBefore(btn, locEl.nextSibling);
@@ -510,7 +494,7 @@ function injectLocationBlockButton(card, locationStr) {
 function handleLocationBlockClick(locationText, btn) {
   closeActivePopover();
 
-  const rawParts = locationText.split(/[,/|]/).map(part => part.trim().replace(/^(hybrid|remote|work from home|wfh)\s*[-–—:]\s*/i, '').trim()).filter(part => part.length > 1);
+  const rawParts = splitPlaceParts(locationText).map(part => part.trim().replace(/^(hybrid|remote|work from home|wfh)\s*[-–—:]\s*/i, '').trim()).filter(part => part.length > 1);
   const cities = [...new Set(rawParts)];
 
   if (cities.length <= 1) {
@@ -549,13 +533,13 @@ function handleLocationBlockClick(locationText, btn) {
   allChip.addEventListener('click', (e) => {
     e.stopPropagation();
     closeActivePopover();
-    chrome.storage.local.get({ blockedLocations: [] }, (result) => {
+    readSettings({ blockedLocations: [] }, (result) => {
       const list = result.blockedLocations || [];
       const additions = cities.filter(city => !list.some(loc => loc.toLowerCase() === city.toLowerCase()));
-      chrome.storage.local.set({ blockedLocations: [...list, ...additions] });
+      saveSettings({ blockedLocations: [...list, ...additions] }, () => {
+        showToast(`Hid all ${cities.length} cities`);
+      });
     });
-    showToast(`Hid all ${cities.length} cities`);
-    scanPage();
   });
   chipsContainer.appendChild(allChip);
 
@@ -584,7 +568,7 @@ function handleLocationBlockClick(locationText, btn) {
 }
 
 // Inject Exclude Title button next to job title in the card
-function injectTitleBlockButton(card, titleStr) {
+function injectTitleBlockButton(card) {
   if (card.querySelector('.naukri-block-title-btn')) return;
 
   const selectors = [
@@ -619,7 +603,8 @@ function injectTitleBlockButton(card, titleStr) {
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
-    handleTitleBlockClick(titleStr, btn);
+    const current = getJobTitle(card);
+    if (current) handleTitleBlockClick(current, btn);
   });
 
   titleEl.parentNode.insertBefore(btn, titleEl.nextSibling);
@@ -729,22 +714,19 @@ function getJobId(card) {
   if (card.dataset.jobId) return card.dataset.jobId;
   const link = card.querySelector('a[href*="/job-listings-"], a.title');
   if (link && link.href) {
-    const m = link.href.match(/-(\d{8,14})(?:\?|$)/) || link.href.match(/jobId=(\d+)/) || link.href.match(/-(\d+)(?:\?|$)/);
+    const m = link.href.match(/-(\d{8,14})(?=[/?#]|$)/) || link.href.match(/jobId=(\d+)/) || link.href.match(/-(\d+)(?=[/?#]|$)/);
     if (m) {
-      card.dataset.jobId = m[1];
       return m[1];
     }
   }
   if (card.id) {
     const m = card.id.match(/\d{8,14}/);
     if (m) {
-      card.dataset.jobId = m[0];
       return m[0];
     }
   }
   const custId = card.getAttribute('cust-id');
   if (custId) {
-    card.dataset.jobId = custId;
     return custId;
   }
   return null;
@@ -752,30 +734,31 @@ function getJobId(card) {
 
 // Inject exact applicant count, openings, and views badge
 function injectCardStats(card, stats) {
-  let statsEl = card.querySelector('.naukri-card-stats');
-  if (!statsEl) {
-    statsEl = document.createElement('div');
-    statsEl.className = 'naukri-card-stats';
-    const targetParent = card.querySelector('.job-desc, .row3, .row2, .companyInfo') || card;
-    if (targetParent !== card && targetParent.parentNode) {
-      targetParent.parentNode.insertBefore(statsEl, targetParent.nextSibling);
-    } else {
-      card.appendChild(statsEl);
-    }
-  }
-
   const parts = [];
   if (stats.applyCount !== undefined) {
     parts.push(`<span class="naukri-stat-badge applicants" title="Exact Applicants from Naukri API">👥 <strong>${Number(stats.applyCount).toLocaleString()}</strong> applicants</span>`);
   }
   if (stats.vacancy !== undefined && stats.vacancy > 0) {
-    parts.push(`<span class="naukri-stat-badge openings" title="Openings">🎯 <strong>${stats.vacancy}</strong> opening${stats.vacancy > 1 ? 's' : ''}</span>`);
+    parts.push(`<span class="naukri-stat-badge openings" title="Openings">🎯 <strong>${Number(stats.vacancy)}</strong> opening${stats.vacancy > 1 ? 's' : ''}</span>`);
   }
   if (stats.views) {
     parts.push(`<span class="naukri-stat-badge views" title="Total Views">👁️ ${Number(stats.views).toLocaleString()} views</span>`);
   }
 
-  statsEl.innerHTML = parts.join('');
+  let statsEl = card.querySelector('.naukri-card-stats');
+  if (!parts.length) {
+    statsEl?.remove();
+    return;
+  }
+  if (!statsEl) {
+    statsEl = document.createElement('div');
+    statsEl.className = 'naukri-card-stats';
+    const target = card.querySelector('.job-desc, .row3, .row2, .companyInfo');
+    if (target) target.after(statsEl);
+    else card.appendChild(statsEl);
+  }
+  const html = parts.join('');
+  if (statsEl.innerHTML !== html) statsEl.innerHTML = html;
 }
 
 // Helper to parse and format exact job posting dates with time and age warnings
@@ -832,62 +815,78 @@ function formatJobDate(rawDate) {
   return { formattedDate, ageStr, diffDays };
 }
 
-// Update individual job card / recommended card dates using each card's specific createdDate
-function updateJobCardDates() {
-  syncFromDomBridge();
-  const cards = document.querySelectorAll(CARD_SELECTORS.join(', '));
-  for (const card of cards) {
-    const jobId = card.getAttribute('data-job-id') || getJobId(card);
-    if (!jobId || !jobStatsMap.has(jobId)) continue;
+// Preserve the site's own values so reusing a node never carries our previous job into it.
+const cardDates = new WeakMap();
+const detailFields = new Map();
+let displayedJob = null;
 
-    const stats = jobStatsMap.get(jobId);
-    if (!stats || !stats.createdDate) continue;
-
-    const dateInfo = formatJobDate(stats.createdDate);
-    if (!dateInfo) continue;
-
-    let valueSpan = card.querySelector('.job-post-day, [class*="job-post-day"], [class*="posted-date"] span, [class*="postedDate"] span');
-    if (!valueSpan) {
-      const postedLabel = [...card.querySelectorAll('label, span')].find(el => /^Posted\s*:?$/i.test(el.textContent.trim()));
-      if (postedLabel) {
-        valueSpan = postedLabel.nextElementSibling || postedLabel.querySelector('span');
-      }
-    }
-
-    if (valueSpan && (!valueSpan.dataset.bnFormatted || valueSpan.dataset.bnJobId !== jobId)) {
-      valueSpan.dataset.bnFormatted = "true";
-      valueSpan.dataset.bnJobId = jobId;
-      valueSpan.textContent = `${dateInfo.formattedDate} ${dateInfo.ageStr}`.trim();
-      if (dateInfo.diffDays > 60) {
-        valueSpan.style.color = '#ef4444';
-        valueSpan.style.fontWeight = '600';
-      } else if (dateInfo.diffDays > 30) {
-        valueSpan.style.color = '#f59e0b';
-        valueSpan.style.fontWeight = '600';
-      } else {
-        valueSpan.style.color = '';
-        valueSpan.style.fontWeight = '';
-      }
-    }
+function restoreField(node, fields) {
+  const previous = fields.get(node);
+  if (!previous) return;
+  if (node.textContent === previous.rendered) node.textContent = previous.original;
+  if (previous.date) {
+    node.style.color = previous.color;
+    node.style.fontWeight = previous.weight;
   }
+  fields.delete(node);
+}
+
+function renderField(node, text, fields, date = null) {
+  let previous = fields.get(node);
+  if (!previous) {
+    previous = { original: node.textContent, date, color: node.style?.color, weight: node.style?.fontWeight };
+    fields.set(node, previous);
+  } else if (node.textContent !== previous.rendered) {
+    previous.original = node.textContent;
+  }
+  previous.rendered = text;
+  if (node.textContent !== text) node.textContent = text;
+  if (date) {
+    node.style.color = date.diffDays > 60 ? '#ef4444' : date.diffDays > 30 ? '#f59e0b' : previous.color;
+    node.style.fontWeight = date.diffDays > 30 ? '600' : previous.weight;
+  }
+}
+
+function renderDate(node, date, fields) {
+  if (!date) return restoreField(node, fields);
+  renderField(node, `${date.formattedDate} ${date.ageStr}`, fields, date);
+}
+
+const POSTED_SELECTOR = '.job-post-day, [class*="job-post-day"], [class*="posted-date"] span, [class*="postedDate"] span';
+
+function getPostedField(card) {
+  const field = card.querySelector(POSTED_SELECTOR);
+  if (field) return field;
+  const label = [...card.querySelectorAll('label, span')].find(el => /^Posted\s*:?$/i.test(el.textContent.trim()));
+  return label?.nextElementSibling || label?.querySelector('span');
 }
 
 // Update rounded applicant text, exact date, views, and badges on job details page
 function updateJobDetailsPage() {
-  syncFromDomBridge();
-  const urlMatch = window.location.pathname.match(/-(\d{8,14})(?:\?|$)/) || window.location.href.match(/jobId=(\d+)/);
-  const currentUrlJobId = urlMatch ? urlMatch[1] : null;
+  const id = new URLSearchParams(window.location.search).get('jobId')
+    || window.location.pathname.match(/\/job\/(\d+)(?:\/|$)/)?.[1]
+    || window.location.pathname.match(/-(\d{8,14})\/?$/)?.[1];
+  const stats = id ? jobStatsMap.get(id)
+    : latestActiveJobStats?.pageUrl === window.location.href ? latestActiveJobStats : null;
+  const key = id || stats?.jobId || window.location.href;
+  const changed = displayedJob !== key;
+  displayedJob = key;
 
-  let stats = null;
-  if (currentUrlJobId && jobStatsMap.has(currentUrlJobId)) {
-    stats = jobStatsMap.get(currentUrlJobId);
-  } else if (latestActiveJobStats && (!currentUrlJobId || !latestActiveJobStats.jobId || latestActiveJobStats.jobId === currentUrlJobId)) {
-    stats = latestActiveJobStats;
+  // Restore only text we still own. Naukri may already have updated the same spans.
+  for (const [node, field] of detailFields) {
+    if (!node.isConnected) detailFields.delete(node);
+    else if (changed || (field.date ? !stats?.createdDate : stats?.applyCount == null)) {
+      restoreField(node, detailFields);
+    }
+  }
+  if (changed || !stats?.views) document.querySelector('.better-naukri-views')?.remove();
+  if (changed || (stats?.consultant == null && stats?.isKycSuccessful == null)) {
+    document.querySelector('.better-naukri-meta-badges')?.remove();
   }
   if (!stats) return;
 
   // 1. Exact applicant count (if applyCount is present)
-  if (stats.applyCount !== undefined) {
+  if (stats.applyCount != null) {
     const formatted = Number(stats.applyCount).toLocaleString();
     const statsContainer = document.querySelector('[class*="jd-stats"]');
     let updated = false;
@@ -897,9 +896,7 @@ function updateJobDetailsPage() {
       if (applLabel) {
         const valSpan = applLabel.nextElementSibling;
         if (valSpan && valSpan.tagName === 'SPAN' && !valSpan.classList.contains('better-naukri-views')) {
-          valSpan.dataset.bnFormatted = "true";
-          valSpan.dataset.bnJobId = stats.jobId || "";
-          if (valSpan.textContent !== formatted) valSpan.textContent = formatted;
+          renderField(valSpan, formatted, detailFields);
           updated = true;
         }
       }
@@ -920,15 +917,15 @@ function updateJobDetailsPage() {
         if (!text || text.length < 2) continue;
 
         if (/(?:\d+\+|Less than \d+)\s*Applicants/i.test(text)) {
-          node.nodeValue = text.replace(/(?:\d+\+|Less than \d+)\s*Applicants/gi, `${formatted} Applicants`);
+          renderField(node, text.replace(/(?:\d+\+|Less than \d+)\s*Applicants/gi, `${formatted} Applicants`), detailFields);
         } else if (/Applicants\s*:\s*(?:\d+\+|Less than \d+)/i.test(text)) {
-          node.nodeValue = text.replace(/Applicants\s*:\s*(?:\d+\+|Less than \d+)/gi, `Applicants: ${formatted}`);
+          renderField(node, text.replace(/Applicants\s*:\s*(?:\d+\+|Less than \d+)/gi, `Applicants: ${formatted}`), detailFields);
         } else if (/^\s*(?:\d+\+|Less than \d+)\s*$/i.test(text)) {
           const container = parent.closest('[class*="stat"], [class*="appl"], [class*="jhc"]') || parent.parentElement;
           const containerText = container ? container.textContent : parent.textContent;
           const prevText = parent.previousElementSibling?.textContent || '';
           if (/applicant/i.test(containerText) || /applicant/i.test(prevText)) {
-            node.nodeValue = node.nodeValue.replace(/(?:\d+\+|Less than \d+)/i, formatted);
+            renderField(node, node.nodeValue.replace(/(?:\d+\+|Less than \d+)/i, formatted), detailFields);
           }
         }
       }
@@ -958,21 +955,7 @@ function updateJobDetailsPage() {
       if (targetLabel) {
         const valueSpan = targetLabel.nextElementSibling;
         if (valueSpan && valueSpan.tagName === 'SPAN' && !valueSpan.classList.contains('better-naukri-views')) {
-          if (!valueSpan.dataset.bnFormatted || valueSpan.dataset.bnJobId !== stats.jobId) {
-            valueSpan.dataset.bnFormatted = "true";
-            valueSpan.dataset.bnJobId = stats.jobId || "";
-            valueSpan.textContent = `${dateInfo.formattedDate} ${dateInfo.ageStr}`.trim();
-            if (dateInfo.diffDays > 60) {
-              valueSpan.style.color = '#ef4444';
-              valueSpan.style.fontWeight = '600';
-            } else if (dateInfo.diffDays > 30) {
-              valueSpan.style.color = '#f59e0b';
-              valueSpan.style.fontWeight = '600';
-            } else {
-              valueSpan.style.color = '';
-              valueSpan.style.fontWeight = '';
-            }
-          }
+          renderDate(valueSpan, dateInfo, detailFields);
         }
       }
     }
@@ -1040,33 +1023,29 @@ function updateJobDetailsPage() {
 
 // Process a single job card element
 function processCard(card) {
-  const company = card.dataset.companyName || getCompanyName(card);
-  const location = card.dataset.jobLocation || getJobLocation(card);
-  const title = card.dataset.jobTitle || getJobTitle(card);
-
-  card.dataset.naukriFiltered = "true";
-
-  if (company) {
-    card.dataset.companyName = company;
-    injectBlockButton(card, company);
-  }
-
-  if (location) {
-    card.dataset.jobLocation = location;
-    injectLocationBlockButton(card, location);
-  }
-
-  if (title) {
-    card.dataset.jobTitle = title;
-    injectTitleBlockButton(card, title);
-  }
-
+  // The site can replace an entire job while keeping its outer card and buttons.
+  const company = getCompanyName(card);
+  const location = getJobLocation(card);
+  const title = getJobTitle(card);
   const jobId = getJobId(card);
-  let cardStats = null;
-  if (jobId && jobStatsMap.has(jobId)) {
-    cardStats = jobStatsMap.get(jobId);
-    injectCardStats(card, cardStats);
-  }
+  const cardStats = jobId && jobStatsMap.get(jobId);
+
+  card.dataset.companyName = company || '';
+  card.dataset.jobLocation = location || '';
+
+  if (company) injectBlockButton(card, company);
+  else card.querySelector('.naukri-block-comp-btn')?.remove();
+  if (location) injectLocationBlockButton(card);
+  else card.querySelector('.naukri-block-loc-btn')?.remove();
+  if (title) injectTitleBlockButton(card);
+  else card.querySelector('.naukri-block-title-btn')?.remove();
+
+  if (cardStats) injectCardStats(card, cardStats);
+  else card.querySelector('.naukri-card-stats')?.remove();
+
+  const date = formatJobDate(cardStats?.createdDate);
+  const dateEl = getPostedField(card);
+  if (dateEl) renderDate(dateEl, date, cardDates);
 
   const companyBlocked = isBlocked(company);
 
@@ -1090,18 +1069,10 @@ function processCard(card) {
 
   let ageBlocked = false;
   let ageReason = "";
-  let jobAgeDays = null;
+  let jobAgeDays = date?.diffDays ?? null;
 
   if (maxAgeFilterEnabled && maxJobAgeDays > 0) {
-    if (cardStats && cardStats.createdDate) {
-      const dateInfo = formatJobDate(cardStats.createdDate);
-      if (dateInfo && typeof dateInfo.diffDays === 'number') {
-        jobAgeDays = dateInfo.diffDays;
-      }
-    }
-
     if (jobAgeDays === null) {
-      const dateEl = card.querySelector('.job-post-day, [class*="job-post-day"], [class*="posted-date"] span, [class*="postedDate"] span');
       if (dateEl) {
         const text = dateEl.textContent || '';
         const dayMatch = text.match(/(\d+)(\+?)\s*Days?\s*Ago/i);
@@ -1142,7 +1113,8 @@ function processCard(card) {
     card.dataset.blockedAgeFlag = ageBlocked ? "true" : "false";
     card.dataset.blockedAgeReason = ageReason || "";
   } else {
-    card.classList.remove('naukri-blocked-card');
+    card.classList.remove('naukri-blocked-card', 'naukri-item-revealed');
+    card.removeAttribute('data-revealed-badge');
     card.removeAttribute('data-blocked-badge');
     delete card.dataset.blockedCompanyFlag;
     delete card.dataset.blockedLocationFlag;
@@ -1155,17 +1127,18 @@ function processCard(card) {
 
 // Scan all matching elements in the DOM
 function scanPage() {
-  syncFromDomBridge();
-  const selector = CARD_SELECTORS.join(', ');
-  const cards = document.querySelectorAll(selector);
-  cards.forEach(processCard);
+  clearTimeout(scanTimeout);
+  document.querySelectorAll(CARD_SELECTORS.join(', ')).forEach(processCard);
+  updateJobDetailsPage();
   updateCardRevealStates();
   createOrUpdateWidget();
+  // This synchronous pass already covered the page. Discard our own DOM writes.
+  observer.takeRecords();
 }
 
 // Create or update the floating stats widget in the bottom-right
 function createOrUpdateWidget() {
-  const totalSavedRules = blockedCompanies.length + blockedLocations.length + blockedTitles.length + targetLocations.length + targetTitles.length;
+  const totalSavedRules = blockedCompanies.length + blockedLocations.length + blockedTitles.length + targetLocations.length + targetTitles.length + Number(maxAgeFilterEnabled);
 
   if (!widgetElement) {
     widgetElement = document.createElement('div');
@@ -1205,7 +1178,7 @@ function createOrUpdateWidget() {
     const quickResumeBtn = widgetElement.querySelector('#naukri-widget-quick-resume');
     quickResumeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      chrome.storage.local.set({ filterEnabled: true }, () => {
+      saveSettings({ filterEnabled: true }, () => {
         showToast('Filtering resumed');
       });
     });
@@ -1220,12 +1193,12 @@ function createOrUpdateWidget() {
     const pauseBtn = widgetElement.querySelector('#naukri-widget-pause');
     pauseBtn.addEventListener('click', () => {
       const nextState = !filterEnabled;
-      chrome.storage.local.set({ filterEnabled: nextState }, () => {
+      saveSettings({ filterEnabled: nextState }, () => {
         if (nextState) {
           showToast('Filtering resumed');
         } else {
           showToast('Filtering paused. All jobs visible.', 'Resume', () => {
-            chrome.storage.local.set({ filterEnabled: true });
+            saveSettings({ filterEnabled: true });
           });
         }
       });
@@ -1396,166 +1369,64 @@ function createOrUpdateWidget() {
   }
 }
 
-// Storage helpers for companies
-function addCompanyToBlocklist(companyName) {
-  const cleanName = companyName.trim();
-  if (!cleanName) return;
+function readSettings(defaults, done) {
+  chrome.storage.local.get(defaults, result => {
+    if (chrome.runtime.lastError || !result) {
+      showToast('Could not load your filters. Reload the page to try again.');
+      return;
+    }
+    done(result);
+  });
+}
 
-  chrome.storage.local.get({ blockedCompanies: [] }, (result) => {
-    const list = result.blockedCompanies || [];
-    const exists = list.some(c => c.toLowerCase() === cleanName.toLowerCase());
-    
-    if (!exists) {
-      list.push(cleanName);
-      chrome.storage.local.set({ blockedCompanies: list }, () => {
-        blockedCompanies = list.map(c => c.toLowerCase().trim());
-        showToast(`Blocked company: ${cleanName}`, 'Undo', () => {
-          removeCompanyFromBlocklist(cleanName);
+function saveSettings(changes, done) {
+  chrome.storage.local.set(changes, () => {
+    if (chrome.runtime.lastError) {
+      showToast('Could not save your filters. Please try again.');
+      return;
+    }
+    done?.();
+  });
+}
+
+// Only acknowledge changes once Chrome has saved them. The storage change
+// listener below updates local state and rescans every affected tab once.
+function addRule(key, value, message, duplicate, undoMessage) {
+  const name = value.trim();
+  if (!name) return;
+  const matches = item => item.trim().toLowerCase() === name.toLowerCase();
+  readSettings({ [key]: [] }, result => {
+    const list = result[key];
+    if (list.some(matches)) return showToast(duplicate);
+    saveSettings({ [key]: [...list, name] }, () => {
+      showToast(message, 'Undo', () => {
+        readSettings({ [key]: [] }, latest => {
+          const remaining = latest[key].filter(item => !matches(item));
+          saveSettings({ [key]: remaining }, () => showToast(undoMessage));
         });
-        scanPage();
       });
-    } else {
-      showToast(`"${cleanName}" is already blocked`);
-    }
-  });
-}
-
-function removeCompanyFromBlocklist(companyName) {
-  const cleanName = companyName.trim();
-  chrome.storage.local.get({ blockedCompanies: [] }, (result) => {
-    const list = (result.blockedCompanies || []).filter(c => c.toLowerCase() !== cleanName.toLowerCase());
-    chrome.storage.local.set({ blockedCompanies: list }, () => {
-      blockedCompanies = list.map(c => c.toLowerCase().trim());
-      showToast(`Unblocked company: ${cleanName}`);
-      
-      const cards = document.querySelectorAll('[data-naukri-filtered]');
-      cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
-      scanPage();
     });
   });
 }
 
-// Storage helpers for locations
-function addLocationToBlocklist(locationName, triggerScan = true) {
-  const cleanName = locationName.trim();
-  if (!cleanName) return;
-
-  chrome.storage.local.get({ blockedLocations: [] }, (result) => {
-    const list = result.blockedLocations || [];
-    const exists = list.some(l => l.toLowerCase() === cleanName.toLowerCase());
-
-    if (!exists) {
-      list.push(cleanName);
-      chrome.storage.local.set({ blockedLocations: list }, () => {
-        blockedLocations = list.map(l => l.toLowerCase().trim());
-        if (triggerScan) {
-          showToast(`Hid ${cleanName}`, 'Undo', () => {
-            removeLocationFromBlocklist(cleanName);
-          });
-          scanPage();
-        }
-      });
-    } else if (triggerScan) {
-      showToast(`${cleanName} is already hidden`);
-    }
-  });
+function addCompanyToBlocklist(name) {
+  addRule('blockedCompanies', name, `Blocked company: ${name}`,
+    `"${name}" is already blocked`, `Unblocked company: ${name}`);
 }
 
-function removeLocationFromBlocklist(locationName) {
-  const cleanName = locationName.trim();
-  chrome.storage.local.get({ blockedLocations: [] }, (result) => {
-    const list = (result.blockedLocations || []).filter(l => l.toLowerCase() !== cleanName.toLowerCase());
-    chrome.storage.local.set({ blockedLocations: list }, () => {
-      blockedLocations = list.map(l => l.toLowerCase().trim());
-      showToast(`Showing ${cleanName} again`);
-
-      const cards = document.querySelectorAll('[data-naukri-filtered]');
-      cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
-      scanPage();
-    });
-  });
+function addLocationToBlocklist(name) {
+  addRule('blockedLocations', name, `Hid ${name}`,
+    `${name} is already hidden`, `Showing ${name} again`);
 }
 
-// Storage helpers for title keywords
-function addTitleToBlocklist(keyword, triggerScan = true) {
-  const cleanKeyword = keyword.trim();
-  if (!cleanKeyword) return;
-
-  chrome.storage.local.get({ blockedTitles: [] }, (result) => {
-    const list = result.blockedTitles || [];
-    const exists = list.some(k => k.toLowerCase() === cleanKeyword.toLowerCase());
-
-    if (!exists) {
-      list.push(cleanKeyword);
-      chrome.storage.local.set({ blockedTitles: list }, () => {
-        blockedTitles = list.map(k => k.toLowerCase().trim());
-        if (triggerScan) {
-          showToast(`Hid the word ${cleanKeyword}`, 'Undo', () => {
-            removeTitleFromBlocklist(cleanKeyword);
-          });
-          scanPage();
-        }
-      });
-    } else if (triggerScan) {
-      showToast(`${cleanKeyword} is already hidden`);
-    }
-  });
+function addTitleToBlocklist(word) {
+  addRule('blockedTitles', word, `Hid the word ${word}`,
+    `${word} is already hidden`, `Showing titles with ${word} again`);
 }
 
-function removeTitleFromBlocklist(keyword) {
-  const cleanKeyword = keyword.trim();
-  chrome.storage.local.get({ blockedTitles: [] }, (result) => {
-    const list = (result.blockedTitles || []).filter(k => k.toLowerCase() !== cleanKeyword.toLowerCase());
-    chrome.storage.local.set({ blockedTitles: list }, () => {
-      blockedTitles = list.map(k => k.toLowerCase().trim());
-      showToast(`Showing titles with ${cleanKeyword} again`);
-
-      const cards = document.querySelectorAll('[data-naukri-filtered]');
-      cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
-      scanPage();
-    });
-  });
-}
-
-// Storage helpers for target titles (allowlist)
-function addTitleToTarget(keyword, triggerScan = true) {
-  const cleanKeyword = keyword.trim();
-  if (!cleanKeyword) return;
-
-  chrome.storage.local.get({ targetTitles: [] }, (result) => {
-    const list = result.targetTitles || [];
-    const exists = list.some(k => k.toLowerCase() === cleanKeyword.toLowerCase());
-
-    if (!exists) {
-      list.push(cleanKeyword);
-      chrome.storage.local.set({ targetTitles: list }, () => {
-        targetTitles = list.map(k => k.toLowerCase().trim());
-        if (triggerScan) {
-          showToast(`Only showing titles with ${cleanKeyword}. Other titles are hidden.`, 'Undo', () => {
-            removeTitleFromTarget(cleanKeyword);
-          });
-          scanPage();
-        }
-      });
-    } else if (triggerScan) {
-      showToast(`${cleanKeyword} is already in Only show`);
-    }
-  });
-}
-
-function removeTitleFromTarget(keyword) {
-  const cleanKeyword = keyword.trim();
-  chrome.storage.local.get({ targetTitles: [] }, (result) => {
-    const list = (result.targetTitles || []).filter(k => k.toLowerCase() !== cleanKeyword.toLowerCase());
-    chrome.storage.local.set({ targetTitles: list }, () => {
-      targetTitles = list.map(k => k.toLowerCase().trim());
-      showToast(`Removed ${cleanKeyword} from Only show`);
-
-      const cards = document.querySelectorAll('[data-naukri-filtered]');
-      cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
-      scanPage();
-    });
-  });
+function addTitleToTarget(word) {
+  addRule('targetTitles', word, `Only showing titles with ${word}. Other titles are hidden.`,
+    `${word} is already in Only show`, `Removed ${word} from Only show`);
 }
 
 // Show a clean Toast UI notification
@@ -1595,9 +1466,35 @@ function showToast(message, actionText = null, actionCallback = null) {
   }, 4500);
 }
 
+const JOB_CONTENT = [...CARD_SELECTORS, '[class*="jd-stats"]', '[class*="jd-header"]',
+  '[class*="jhc"]', '[class*="top-header"]', '[class*="jd-container"]'].join(', ');
+const EXTENSION_UI = '#naukri-filter-widget, .naukri-toast, .naukri-loc-popover, .naukri-block-btn, .naukri-card-stats, .better-naukri-meta-badges, .better-naukri-views';
+
+function scheduleScan() {
+  clearTimeout(scanTimeout);
+  scanTimeout = setTimeout(scanPage, 150);
+}
+
+const observer = new MutationObserver(mutations => {
+  const relevant = mutations.some(m => {
+    const target = m.target.nodeType === Node.ELEMENT_NODE ? m.target : m.target.parentElement;
+    if (!target || target.closest(EXTENSION_UI)) return false;
+    if (target.closest(JOB_CONTENT)) return true;
+    return [...m.addedNodes, ...m.removedNodes].some(node =>
+      node.nodeType === Node.ELEMENT_NODE && (node.matches(JOB_CONTENT) || node.querySelector(JOB_CONTENT))
+    );
+  });
+  if (relevant) scheduleScan();
+});
+
+// Older backups could store limits outside the popup's 1–365 day range.
+function savedAgeLimit(value) {
+  return Math.min(365, Math.max(1, Math.trunc(Number(value) || 30)));
+}
+
 // Initialize
 function init() {
-  chrome.storage.local.get({
+  readSettings({
     blockedCompanies: [],
     blockedLocations: [],
     blockedTitles: [],
@@ -1608,70 +1505,24 @@ function init() {
     maxJobAgeDays: 30
   }, (result) => {
     filterEnabled = result.filterEnabled !== false;
-    blockedCompanies = (result.blockedCompanies || []).map(c => c.toLowerCase().trim());
+    blockedCompanies = (result.blockedCompanies || []).map(c => c.toLowerCase().trim().replace(/\s+/g, ' '));
     blockedLocations = (result.blockedLocations || []).map(l => l.toLowerCase().trim());
     blockedTitles = (result.blockedTitles || []).map(t => t.toLowerCase().trim());
     targetLocations = (result.targetLocations || []).map(l => l.toLowerCase().trim());
     targetTitles = (result.targetTitles || []).map(t => t.toLowerCase().trim());
     maxAgeFilterEnabled = !!result.maxAgeFilterEnabled;
-    maxJobAgeDays = Number(result.maxJobAgeDays) || 30;
-    
+    maxJobAgeDays = savedAgeLimit(result.maxJobAgeDays);
+    syncFromDomBridge();
     scanPage();
-    updateJobDetailsPage();
-    updateJobCardDates();
-    
-    const observer = new MutationObserver((mutations) => {
-      // Ignore mutations originating entirely from the extension's own UI elements
-      const hasExternal = mutations.some(m => {
-        const target = m.target;
-        if (!target) return true;
-        if (target.nodeType === Node.ELEMENT_NODE) {
-          if (target.closest && (
-            target.closest('#naukri-filter-widget') ||
-            target.closest('.naukri-toast') ||
-            target.closest('.naukri-loc-popover') ||
-            target.closest('.better-naukri-meta-badges') ||
-            target.closest('.naukri-card-stats, .better-naukri-views') ||
-            target.id === 'better-naukri-data'
-          )) {
-            return false;
-          }
-        } else if (target.parentElement && target.parentElement.closest) {
-          if (
-            target.parentElement.closest('#naukri-filter-widget') ||
-            target.parentElement.closest('.naukri-toast') ||
-            target.parentElement.closest('.naukri-loc-popover') ||
-            target.parentElement.closest('.better-naukri-meta-badges') ||
-            target.parentElement.closest('.naukri-card-stats, .better-naukri-views') ||
-            target.parentElement.id === 'better-naukri-data'
-          ) {
-            return false;
-          }
-        }
-        return true;
-      });
-      if (!hasExternal) return;
-
-      if (scanTimeout) clearTimeout(scanTimeout);
-      scanTimeout = setTimeout(() => {
-        scanPage();
-        updateJobDetailsPage();
-        updateJobCardDates();
-      }, 150);
-    });
 
     observer.observe(document.body, {
       childList: true,
-      subtree: true
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['data-job-id', 'href', 'title', 'cust-id', 'id']
     });
-
-    window.addEventListener('popstate', () => {
-      setTimeout(() => {
-        scanPage();
-        updateJobDetailsPage();
-        updateJobCardDates();
-      }, 200);
-    });
+    window.addEventListener('popstate', scheduleScan);
+    window.navigation?.addEventListener('currententrychange', scheduleScan);
   });
 }
 
@@ -1688,11 +1539,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       changed = true;
     }
     if (changes.maxJobAgeDays !== undefined) {
-      maxJobAgeDays = Number(changes.maxJobAgeDays.newValue) || 30;
+      maxJobAgeDays = savedAgeLimit(changes.maxJobAgeDays.newValue);
       changed = true;
     }
     if (changes.blockedCompanies) {
-      blockedCompanies = (changes.blockedCompanies.newValue || []).map(c => c.toLowerCase().trim());
+      blockedCompanies = (changes.blockedCompanies.newValue || []).map(c => c.toLowerCase().trim().replace(/\s+/g, ' '));
       changed = true;
     }
     if (changes.blockedLocations) {
@@ -1712,11 +1563,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       changed = true;
     }
 
-    if (changed) {
-      const cards = document.querySelectorAll('[data-naukri-filtered]');
-      cards.forEach(card => card.removeAttribute('data-naukri-filtered'));
-      scanPage();
-    }
+    if (changed) scanPage();
   }
 });
 

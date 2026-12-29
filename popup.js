@@ -3,7 +3,7 @@
 // Read the version from the manifest so the footer and exports never drift
 const APP_VERSION = (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function')
   ? chrome.runtime.getManifest().version
-  : '1.3.4';
+  : '1.3.5';
 
 // Synchronously apply cached theme before DOMContentLoaded to avoid dark-to-light flash
 try {
@@ -92,30 +92,54 @@ document.addEventListener('DOMContentLoaded', () => {
   let maxAgeFilterEnabled = false;
   let maxJobAgeDays = 30;
 
-  // Storage adapter: uses chrome.storage.local if available, otherwise falls back to localStorage
-  const storage = (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) ? chrome.storage.local : {
-    get: (defaults, cb) => {
+  const local = globalThis.chrome?.storage?.local;
+  let settingsLoaded = false;
+  const storage = {
+    get(defaults, done) {
+      const failed = () => showPopupToast('Could not load your filters. Reopen settings to retry.', 'error');
+      if (local) {
+        local.get(defaults, result => {
+          if (chrome.runtime.lastError || !result) return failed();
+          done(result);
+        });
+        return;
+      }
+      const result = { ...defaults };
       try {
-        const res = {};
-        for (const [k, v] of Object.entries(defaults)) {
-          const item = localStorage.getItem('bn_' + k);
-          res[k] = item !== null ? JSON.parse(item) : v;
+        for (const key of Object.keys(defaults)) {
+          const item = localStorage.getItem('bn_' + key);
+          if (item !== null) result[key] = JSON.parse(item);
         }
-        cb(res);
-      } catch (e) { cb(defaults); }
+      } catch (e) {
+        return failed();
+      }
+      done(result);
     },
-    set: (data, cb) => {
+    set(data, done) {
+      const failed = () => {
+        updateToggleUI();
+        updateMaxAgeUI();
+        showPopupToast(settingsLoaded ? 'Could not save your filters. Try again.'
+          : 'Filters have not loaded. Reopen settings to retry.', 'error');
+      };
+      if (!settingsLoaded) return failed();
+      if (local) {
+        local.set(data, () => {
+          if (chrome.runtime.lastError) return failed();
+          done();
+        });
+        return;
+      }
       try {
-        for (const [k, v] of Object.entries(data)) {
-          localStorage.setItem('bn_' + k, JSON.stringify(v));
+        for (const [key, value] of Object.entries(data)) {
+          localStorage.setItem('bn_' + key, JSON.stringify(value));
         }
-      } catch (e) {}
-      if (cb) cb();
+      } catch (e) {
+        return failed();
+      }
+      done();
     }
   };
-
-  // Initialize
-  loadAll();
 
   // Master Toggle handlers
   if (filterToggle) {
@@ -131,8 +155,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function setFilterEnabled(enabled) {
-    filterEnabled = enabled;
-    storage.set({ filterEnabled }, () => {
+    storage.set({ filterEnabled: enabled }, () => {
+      filterEnabled = enabled;
       updateToggleUI();
     });
   }
@@ -434,8 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', () => {
       const nextTheme = currentTheme === 'light' ? 'dark' : 'light';
-      applyTheme(nextTheme, true);
-      storage.set({ theme: nextTheme });
+      storage.set({ theme: nextTheme }, () => applyTheme(nextTheme, true));
     });
   }
 
@@ -452,6 +475,7 @@ document.addEventListener('DOMContentLoaded', () => {
       maxJobAgeDays: 30,
       theme: 'dark'
     }, (result) => {
+      settingsLoaded = true;
       blockedCompanies = result.blockedCompanies || [];
       blockedLocations = result.blockedLocations || [];
       blockedTitles = result.blockedTitles || [];
@@ -459,7 +483,7 @@ document.addEventListener('DOMContentLoaded', () => {
       targetTitles = result.targetTitles || [];
       filterEnabled = result.filterEnabled !== false;
       maxAgeFilterEnabled = !!result.maxAgeFilterEnabled;
-      maxJobAgeDays = Number(result.maxJobAgeDays) || 30;
+      maxJobAgeDays = clampAge(Number(result.maxJobAgeDays) || 30);
       currentTheme = result.theme === 'light' ? 'light' : 'dark';
       applyTheme(currentTheme);
 
@@ -468,6 +492,10 @@ document.addEventListener('DOMContentLoaded', () => {
       updateMaxAgeUI();
       renderList();
     });
+  }
+
+  function clampAge(days) {
+    return Math.min(365, Math.max(1, Math.trunc(days) || 1));
   }
 
   function updateMaxAgeUI() {
@@ -499,7 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
           updateMaxAgeUI();
         }
         if (changes.maxJobAgeDays !== undefined) {
-          maxJobAgeDays = Number(changes.maxJobAgeDays.newValue) || 30;
+          maxJobAgeDays = clampAge(Number(changes.maxJobAgeDays.newValue) || 30);
           updateMaxAgeUI();
         }
       if (changes.blockedCompanies) {
@@ -532,21 +560,16 @@ document.addEventListener('DOMContentLoaded', () => {
 }
 
   // Save current active list to storage
-  function saveCurrent() {
-    let payload = {};
-    if (currentTab === 'companies') {
-      payload = { blockedCompanies };
-    } else if (currentTab === 'titles') {
-      payload = titleSubTab === 'target' ? { targetTitles } : { blockedTitles };
-    } else if (locSubTab === 'target') {
-      payload = { targetLocations };
-    } else {
-      payload = { blockedLocations };
-    }
+  function saveCurrent(items, onSaved) {
+    let key;
+    if (currentTab === 'companies') key = 'blockedCompanies';
+    else if (currentTab === 'titles') key = titleSubTab === 'target' ? 'targetTitles' : 'blockedTitles';
+    else key = locSubTab === 'target' ? 'targetLocations' : 'blockedLocations';
 
-    storage.set(payload, () => {
-      updateBadges();
-      renderList(searchInput.value.trim());
+    // Chrome notifies open popups via onChanged. The standalone preview has no such event.
+    storage.set({ [key]: items }, () => {
+      if (!local) loadAll();
+      onSaved();
     });
   }
 
@@ -630,7 +653,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rawParts = name.split(/[,;\n]+/).map(p => p.trim()).filter(Boolean);
     if (rawParts.length === 0) return;
 
-    const targetList = getActiveList();
+    const targetList = [...getActiveList()];
 
     if (rawParts.length > 1) {
       let addedCount = 0;
@@ -641,16 +664,17 @@ document.addEventListener('DOMContentLoaded', () => {
           addedCount++;
         }
       }
-      itemInput.value = '';
       if (addedCount > 0) {
-        saveCurrent();
         const onOnly = (currentTab === 'titles' && titleSubTab === 'target') || (currentTab === 'locations' && locSubTab === 'target');
         const message = onOnly
           ? `Only showing ${addedCount}. Other jobs are hidden.`
           : currentTab === 'companies'
             ? `Blocking ${addedCount}.`
             : `Hid ${addedCount}.`;
-        showPopupToast(message, 'success');
+        saveCurrent(targetList, () => {
+          itemInput.value = '';
+          showPopupToast(message, 'success');
+        });
       } else {
         showPopupToast('All items are already in your list', 'error');
       }
@@ -677,30 +701,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     targetList.push(singleName);
-    itemInput.value = '';
-    saveCurrent();
     const onOnly = (currentTab === 'titles' && titleSubTab === 'target') || (currentTab === 'locations' && locSubTab === 'target');
-    if (onOnly) {
-      showPopupToast(`Only showing "${singleName}". Other jobs are hidden.`, 'success');
-    } else if (currentTab === 'companies') {
-      showPopupToast(`Blocking "${singleName}".`, 'success');
-    } else {
-      showPopupToast(`Hid "${singleName}".`, 'success');
-    }
+    const message = onOnly
+      ? `Only showing "${singleName}". Other jobs are hidden.`
+      : currentTab === 'companies' ? `Blocking "${singleName}".` : `Hid "${singleName}".`;
+    saveCurrent(targetList, () => {
+      itemInput.value = '';
+      showPopupToast(message, 'success');
+    });
   }
 
   // Delete an item from the current list by value (avoids index-shift race conditions)
   function deleteItem(name) {
-    const targetList = getActiveList();
-    const idx = targetList.findIndex(item => item.toLowerCase() === name.toLowerCase());
-    if (idx !== -1) {
-      const removedItem = targetList[idx];
-      targetList.splice(idx, 1);
-      saveCurrent();
-      if (removedItem) {
-        showPopupToast(`Removed "${removedItem}"`);
-      }
-    }
+    const remaining = getActiveList().filter(item => item !== name);
+    saveCurrent(remaining, () => showPopupToast(`Removed "${name}"`));
   }
 
   // Render the active list with safe DOM methods
@@ -816,9 +830,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // Settings: Filter Stale Jobs by Age
   if (maxAgeToggle) {
     maxAgeToggle.addEventListener('change', (e) => {
-      maxAgeFilterEnabled = e.target.checked;
-      updateMaxAgeUI();
-      storage.set({ maxAgeFilterEnabled }, () => {
+      const enabled = e.target.checked;
+      storage.set({ maxAgeFilterEnabled: enabled }, () => {
+        maxAgeFilterEnabled = enabled;
+        updateMaxAgeUI();
         showPopupToast(maxAgeFilterEnabled ? `Stale job filter active (${maxJobAgeDays}d)` : 'Stale job filter disabled');
       });
     });
@@ -826,12 +841,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (maxAgeDaysInput) {
     maxAgeDaysInput.addEventListener('change', (e) => {
-      let days = parseInt(e.target.value, 10);
-      if (isNaN(days) || days < 1) days = 1;
-      if (days > 365) days = 365;
-      maxJobAgeDays = days;
-      e.target.value = days;
-      storage.set({ maxJobAgeDays }, () => {
+      const days = clampAge(Number(e.target.value));
+      storage.set({ maxJobAgeDays: days }, () => {
+        maxJobAgeDays = days;
+        updateMaxAgeUI();
         showPopupToast(`Max job age set to ${days} days`);
       });
     });
@@ -892,33 +905,28 @@ document.addEventListener('DOMContentLoaded', () => {
             throw new Error('Invalid JSON format');
           }
 
-          for (const key of ['blockedCompanies', 'blockedLocations', 'blockedTitles', 'targetLocations', 'targetTitles']) {
-            if (key in imported && (!Array.isArray(imported[key]) || imported[key].some(item => typeof item !== 'string' || !item.trim()))) {
+          const lists = { blockedCompanies, blockedLocations, blockedTitles, targetLocations, targetTitles };
+          const payload = {};
+          for (const [key, existing] of Object.entries(lists)) {
+            if (!(key in imported)) continue;
+            const incoming = imported[key];
+            if (!Array.isArray(incoming) || incoming.some(item => typeof item !== 'string' || !item.trim())) {
               throw new Error('Invalid filter list');
             }
+            const merged = new Map();
+            for (const value of [...existing, ...incoming]) {
+              const label = value.trim().replace(/\s+/g, ' ');
+              const normalized = label.toLowerCase();
+              if (!merged.has(normalized)) merged.set(normalized, label);
+            }
+            payload[key] = [...merged.values()];
           }
-
-          const payload = {};
-          if (Array.isArray(imported.blockedCompanies)) {
-            payload.blockedCompanies = [...new Set([...blockedCompanies, ...imported.blockedCompanies])];
-          }
-          if (Array.isArray(imported.blockedLocations)) {
-            payload.blockedLocations = [...new Set([...blockedLocations, ...imported.blockedLocations])];
-          }
-          if (Array.isArray(imported.blockedTitles)) {
-            payload.blockedTitles = [...new Set([...blockedTitles, ...imported.blockedTitles])];
-          }
-          if (Array.isArray(imported.targetLocations)) {
-            payload.targetLocations = [...new Set([...targetLocations, ...imported.targetLocations])];
-          }
-          if (Array.isArray(imported.targetTitles)) {
-            payload.targetTitles = [...new Set([...targetTitles, ...imported.targetTitles])];
-          }
+          if (typeof imported.filterEnabled === 'boolean') payload.filterEnabled = imported.filterEnabled;
           if (typeof imported.maxAgeFilterEnabled === 'boolean') {
             payload.maxAgeFilterEnabled = imported.maxAgeFilterEnabled;
           }
-          if (typeof imported.maxJobAgeDays === 'number' && imported.maxJobAgeDays > 0) {
-            payload.maxJobAgeDays = imported.maxJobAgeDays;
+          if (Number.isFinite(imported.maxJobAgeDays)) {
+            payload.maxJobAgeDays = clampAge(imported.maxJobAgeDays);
           }
 
           if (Object.keys(payload).length === 0) {
@@ -934,6 +942,7 @@ document.addEventListener('DOMContentLoaded', () => {
           showPopupToast('Failed to import backup: invalid file', 'error');
         }
       };
+      reader.onerror = () => showPopupToast('Could not read the backup file.', 'error');
       reader.readAsText(file);
     });
   }
@@ -1003,6 +1012,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  loadAll();
 
   // Display empty state template
   function showEmptyState(title, description) {
